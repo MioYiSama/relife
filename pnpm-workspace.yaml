@@ -4,19 +4,26 @@ packages:
 minimumReleaseAge: 0
 catalogMode: strict
 catalog:
-  '@orpc/client': 2.0.0-beta.50
-  '@orpc/server': 2.0.0-beta.50
-  '@orpc/tanstack-query': 2.0.0-beta.50
-  '@tanstack/react-query': ^5.107.1
-  '@tanstack/react-router': ^1.170.46
-  '@tanstack/react-start': ^1.169.5
-  '@types/react': ^19.3.0
-  '@types/react-dom': ^19.3.0
-  '@vitejs/plugin-react': ^6.3.0
+  "@orpc/client": 2.0.0-beta.50
+  "@orpc/server": 2.0.0-beta.50
+  "@orpc/tanstack-query": 2.0.0-beta.50
+  '@tailwindcss/vite': ^4.3.5
+  "@tanstack/react-query": ^5.107.1
+  "@tanstack/react-router": ^1.170.46
+  '@tanstack/router-plugin': ^1.169.0
+  '@types/deno': ^2.7.0
+  "@types/react": ^19.3.0
+  "@types/react-dom": ^19.3.0
+  "@vitejs/plugin-react": ^6.3.0
+  deno: 2.9.6
   oxc-transform-react: ^0.158.0
   react: ^19.3.1
   react-dom: ^19.3.1
+  tailwindcss: ^4.3.5
   typescript: 7.1.0-beta
   vite: npm:@voidzero-dev/vite-plus-core@1.5.1
   vite-plus: 1.5.1
   zod: ^4.6.7
+
+allowBuilds:
+  deno: true
