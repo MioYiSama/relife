@@ -12,7 +12,7 @@ export interface RpcContext {
 
 export function createRpc(): Rpc {
   const link = new RPCLink({
-    url: "/rpc",
+    url: "/functions/v1/app",
   });
 
   const client: Client = createORPCClient(link);

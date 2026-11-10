@@ -16,7 +16,7 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   server: {
     proxy: {
-      "/rpc": "http://localhost:8000",
+      "/functions/v1/app": "http://localhost:8000",
     },
   },
 });
