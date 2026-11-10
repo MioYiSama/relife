@@ -1,6 +1,6 @@
 import { defineConfig } from "vite-plus";
 
-const ignorePatterns = [".agents"];
+const ignorePatterns = [".agents", "packages/web/src/routeTree.gen.ts"];
 
 export default defineConfig({
   lint: {

@@ -1,6 +1,12 @@
 {
   "name": "relife",
   "private": true,
+  "scripts": {
+    "server:dev": "vpr -C packages/server dev",
+    "server:build": "vpr -C packages/server build",
+    "web:dev": "vpr -C packages/web dev",
+    "web:build": "vpr -C packages/web build"
+  },
   "devDependencies": {
     "typescript": "catalog:",
     "vite-plus": "catalog:"

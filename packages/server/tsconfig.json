@@ -1,6 +1,15 @@
 {
   "include": ["src", "*.config.ts"],
   "compilerOptions": {
-    "types": ["deno"]
+    "lib": ["ESNext", "DOM"],
+    "types": ["deno"],
+
+    "target": "esnext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+
+    "skipLibCheck": true,
+    "noEmit": true,
+    "strict": true
   }
 }

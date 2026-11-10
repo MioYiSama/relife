@@ -9,7 +9,8 @@
     }
   },
   "scripts": {
-    "start": "deno --allow-net dist/index.ts"
+    "dev": "deno --allow-net src/index.ts",
+    "build": "vp pack"
   },
   "dependencies": {
     "@orpc/server": "catalog:",
