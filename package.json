@@ -1,0 +1,15 @@
+{
+  "name": "relife",
+  "private": true,
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "11.28.11",
+      "onFail": "download"
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "@relife/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@orpc/server": "catalog:",
+    "zod": "catalog:"
+  }
+}
