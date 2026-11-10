@@ -8,6 +8,7 @@
     "build": "vp build"
   },
   "dependencies": {
+    "@base-ui/react": "catalog:",
     "@orpc/client": "catalog:",
     "@orpc/tanstack-query": "catalog:",
     "@relife/server": "workspace:*",
