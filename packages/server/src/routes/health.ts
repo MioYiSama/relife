@@ -1,5 +1,7 @@
-import { os } from "@orpc/server";
+import { z } from "zod";
+
+import { base } from "../base.ts";
 
 export default {
-  get: os.handler(() => ({ status: "healthy" })),
+  get: base.input(z.object({}).optional()).handler(() => ({ status: "healthy" })),
 };

@@ -5,7 +5,9 @@
     "server:dev": "vpr -C packages/server dev",
     "server:build": "vpr -C packages/server build",
     "web:dev": "vpr -C packages/web dev",
-    "web:build": "vpr -C packages/web build"
+    "web:build": "vpr -C packages/web build",
+    "web:test": "vpr -C packages/web test",
+    "server:test": "vpr -C packages/server test"
   },
   "devDependencies": {
     "typescript": "catalog:",

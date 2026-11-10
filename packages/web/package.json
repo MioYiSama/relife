@@ -5,26 +5,36 @@
   "type": "module",
   "scripts": {
     "dev": "vp dev",
-    "build": "vp build"
+    "build": "vp build",
+    "test": "vp test run",
+    "stickers": "node scripts/stickers.ts",
+    "art": "node scripts/art.ts"
   },
   "dependencies": {
     "@base-ui/react": "catalog:",
+    "@fontsource-variable/inter": "catalog:",
     "@orpc/client": "catalog:",
     "@orpc/tanstack-query": "catalog:",
     "@relife/server": "workspace:*",
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
+    "modern-screenshot": "catalog:",
+    "motion": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "tailwindcss": "catalog:"
+    "tailwindcss": "catalog:",
+    "zustand": "catalog:"
   },
   "devDependencies": {
+    "@iconify-json/fluent-emoji-flat": "catalog:",
     "@tailwindcss/vite": "catalog:",
     "@tanstack/router-plugin": "catalog:",
+    "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "oxc-transform-react": "catalog:",
+    "sharp": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:"
   }

@@ -1,0 +1,20 @@
+// System and seasonal stickers referenced dynamically rather than by literal JSX ids.
+export const STICKER_EXTRA = [
+  "books",
+  "handshake",
+  "flexed-biceps",
+  "light-bulb",
+  "compass",
+  "anxious-face-with-sweat",
+  "money-bag",
+  "hundred-points",
+  "sparkles",
+  "red-question-mark",
+  "megaphone",
+  "fallen-leaf",
+  "snowflake",
+  "cherry-blossom",
+  "leaf-fluttering-in-wind",
+  "four-leaf-clover",
+  "graduation-cap",
+] as const;

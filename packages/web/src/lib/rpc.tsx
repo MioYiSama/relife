@@ -3,21 +3,22 @@ import { RPCLink } from "@orpc/client/fetch";
 import { createTanstackQueryUtils, type RouterUtils } from "@orpc/tanstack-query";
 import type { router, RouterClient } from "@relife/server";
 
-type Client = RouterClient<typeof router>;
-type Rpc = RouterUtils<Client>;
+export type Client = RouterClient<typeof router>;
+export type Rpc = RouterUtils<Client>;
 
 export interface RpcContext {
   rpc: Rpc;
+  client: Client;
 }
 
-export function createRpc(): Rpc {
+export function createRpc(): RpcContext {
   const link = new RPCLink({
     url: "/functions/v1/app",
   });
 
   const client: Client = createORPCClient(link);
 
-  const rpc = createTanstackQueryUtils(client);
-
-  return rpc;
+  return { rpc: createTanstackQueryUtils(client), client };
 }
+
+export const api = createRpc();

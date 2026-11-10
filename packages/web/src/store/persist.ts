@@ -1,0 +1,56 @@
+import type { RunState } from "@/game/types";
+
+export const RUN_KEY = "relife.run.v1";
+export const META_KEY = "relife.meta.v1";
+export const STORAGE_VERSION = 1;
+
+export function readStored(key: string): unknown {
+  try {
+    const value = localStorage.getItem(key);
+    return value === null ? null : JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
+/** Storage can be unavailable in private mode or full; the live run remains usable. */
+export function writeStored(key: string, value: object): boolean {
+  try {
+    localStorage.setItem(key, JSON.stringify({ ...value, v: STORAGE_VERSION }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function removeStored(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    /* Browser storage is optional. */
+  }
+}
+
+export function readRun(): RunState | null {
+  const value = readStored(RUN_KEY);
+  if (!value || typeof value !== "object" || !("v" in value) || value.v !== STORAGE_VERSION) {
+    if (value) removeStored(RUN_KEY);
+    return null;
+  }
+  const run = value as RunState;
+  if (
+    typeof run.seed !== "string" ||
+    typeof run.runId !== "string" ||
+    !run.rng ||
+    !run.board ||
+    !Array.isArray(run.hand)
+  ) {
+    removeStored(RUN_KEY);
+    return null;
+  }
+  return run;
+}
+
+export function writeRun(run: RunState): boolean {
+  return writeStored(RUN_KEY, run);
+}

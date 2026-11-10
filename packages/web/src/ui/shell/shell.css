@@ -1,0 +1,235 @@
+.play-shell {
+  min-height: 100svh;
+}
+.shell-header {
+  max-width: 1320px;
+  margin: auto;
+  min-height: 76px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--color-hairline);
+}
+.shell-columns {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 640px) 300px;
+  gap: 24px;
+  max-width: 1320px;
+  margin: auto;
+  padding: 28px 24px 48px;
+  align-items: start;
+}
+.shell-left,
+.shell-right {
+  background: var(--color-canvas);
+  border: 1px solid var(--color-hairline);
+  border-radius: 12px;
+  padding: 20px;
+  position: sticky;
+  top: 20px;
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+}
+.shell-stage {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  max-width: 640px;
+  min-height: 650px;
+  border-radius: 12px;
+  transition:
+    background-color 0.8s,
+    color 0.8s;
+}
+.shell-stage:has(.narrative-night) {
+  background: var(--color-night);
+  color: white;
+}
+.shell-stat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.shell-stat > span:nth-child(2) {
+  min-width: 28px;
+}
+.shell-stat-track {
+  display: block;
+  height: 5px;
+  flex: 1;
+  min-width: 12px;
+  background: var(--color-paper);
+  border-radius: 20px;
+  overflow: hidden;
+}
+.shell-stat-track > span,
+.shell-mini-stress > span {
+  height: 100%;
+  display: block;
+  border-radius: inherit;
+}
+.shell-stat-compact {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 32px;
+  white-space: nowrap;
+}
+.shell-profile-trigger,
+.shell-journal-trigger,
+.shell-top-status {
+  display: none !important;
+}
+.shell-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.shell-timeline li {
+  display: flex;
+  gap: 10px;
+  position: relative;
+}
+.shell-timeline li:not(:last-child):before {
+  content: "";
+  width: 1px;
+  position: absolute;
+  left: 12px;
+  top: 32px;
+  height: calc(100% - 14px);
+  background: var(--color-hairline);
+}
+.shell-timeline li > svg {
+  flex-shrink: 0;
+}
+.shell-top-status {
+  padding: 12px 24px;
+  max-width: 900px;
+  margin: 0 auto;
+  gap: 20px;
+  align-items: center;
+}
+.shell-top-attrs,
+.shell-top-resources {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+}
+.shell-mini-stress {
+  width: 40px;
+  height: 4px;
+  background: var(--color-hairline);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.shell-mini-stress > span {
+  background: var(--color-orange);
+}
+.shell-profile-trigger:focus-visible,
+.shell-profile button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .shell-columns {
+    gap: 16px;
+    padding-inline: 16px;
+  }
+  .shell-left,
+  .shell-right {
+    padding: 16px;
+  }
+  .shell-columns {
+    grid-template-columns: 264px minmax(0, 1fr) 300px;
+  }
+  .shell-header {
+    padding-inline: 16px;
+  }
+}
+@media (max-width: 1023px) {
+  .shell-left,
+  .shell-right {
+    display: none;
+  }
+  .shell-columns {
+    display: block;
+    max-width: 688px;
+    padding: 20px 24px 40px;
+  }
+  .shell-stage {
+    min-height: 650px;
+    margin: auto;
+  }
+  .shell-header {
+    max-width: 900px;
+  }
+  .shell-profile-trigger,
+  .shell-journal-trigger {
+    display: inline-flex !important;
+  }
+  .shell-top-status {
+    display: flex !important;
+    justify-content: space-between;
+  }
+  .shell-top-attrs {
+    flex: 1;
+    justify-content: space-between;
+  }
+  .shell-top-resources {
+    gap: 10px;
+  }
+}
+@media (max-width: 767px) {
+  .shell-header {
+    min-height: 66px;
+    padding: 10px 16px;
+    gap: 14px;
+  }
+  .shell-header > a {
+    font-size: 19px;
+  }
+  .shell-header > span {
+    font-size: 12px;
+  }
+  .shell-columns {
+    padding: 12px 12px 28px;
+  }
+  .shell-top-status {
+    padding: 10px 16px 12px;
+    gap: 2px;
+    display: block !important;
+    border-bottom: 1px solid var(--color-hairline);
+  }
+  .shell-top-attrs {
+    gap: 8px;
+    justify-content: space-between;
+  }
+  .shell-top-resources {
+    margin-top: 4px;
+    justify-content: flex-end;
+  }
+  .shell-top-resources .shell-stat-compact:first-child {
+    margin-right: auto;
+  }
+  .shell-mini-stress {
+    flex: 1;
+    max-width: 100px;
+    margin-right: auto;
+    margin-left: -4px;
+  }
+  .shell-stage {
+    min-height: 600px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell-stage {
+    transition: none;
+  }
+}

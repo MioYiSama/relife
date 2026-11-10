@@ -1,14 +1,206 @@
-import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { motion, useReducedMotion } from "motion/react";
+import { useRef, useState } from "react";
+
+import { COMBOS } from "@/content/combos";
+import { ENDINGS } from "@/content/endings";
+import { KEY_ART } from "@/content/scenes";
+import { TITLES } from "@/content/titles";
+import type { StickerId } from "@/game/types";
+import { dailySeed, shanghaiDate } from "@/lib/date";
+import { api } from "@/lib/rpc";
+import { useGame } from "@/store/game";
+import { useMeta } from "@/store/meta";
+import { DailyBar, type Distribution } from "@/ui/ending/DailyBar";
+import { Drawer } from "@/ui/primitives";
+import { Button, Sticker, useHotkeys } from "@/ui/primitives";
 
 export const Route = createFileRoute("/")({
-  component: RouteComponent,
+  validateSearch: (search: Record<string, unknown>): { seed?: string } => ({
+    seed: typeof search.seed === "string" && search.seed.trim() ? search.seed.trim() : undefined,
+  }),
+  component: TitlePage,
 });
 
-function RouteComponent() {
-  const { rpc } = Route.useRouteContext();
+const rain: { sticker: StickerId; x: number; bottom: number }[] = [
+  { sticker: "books", x: 4, bottom: 20 },
+  { sticker: "graduation-cap", x: 13, bottom: 6 },
+  { sticker: "cherry-blossom", x: 23, bottom: 19 },
+  { sticker: "light-bulb", x: 34, bottom: 4 },
+  { sticker: "money-bag", x: 45, bottom: 11 },
+  { sticker: "compass", x: 57, bottom: 4 },
+  { sticker: "handshake", x: 68, bottom: 17 },
+  { sticker: "flexed-biceps", x: 81, bottom: 5 },
+  { sticker: "snowflake", x: 91, bottom: 21 },
+  { sticker: "fallen-leaf", x: 96, bottom: 4 },
+  { sticker: "hundred-points", x: 2, bottom: 7 },
+  { sticker: "sparkles", x: 18, bottom: 31 },
+  { sticker: "leaf-fluttering-in-wind", x: 29, bottom: 0 },
+  { sticker: "megaphone", x: 39, bottom: 23 },
+  { sticker: "four-leaf-clover", x: 51, bottom: 1 },
+  { sticker: "graduation-cap", x: 62, bottom: 26 },
+  { sticker: "books", x: 75, bottom: 1 },
+  { sticker: "cherry-blossom", x: 86, bottom: 32 },
+  { sticker: "light-bulb", x: 94, bottom: 10 },
+  { sticker: "compass", x: 8, bottom: 35 },
+];
 
-  const q = useQuery(rpc.health.get.queryOptions());
-
-  return <div>{q.data?.status}</div>;
+function TitlePage() {
+  const navigate = useNavigate();
+  const { seed } = Route.useSearch();
+  const saved = useGame((store) => store.run);
+  const start = useGame((store) => store.start);
+  const reduced = useReducedMotion();
+  const bounds = useRef<HTMLDivElement>(null);
+  const [artLoaded, setArtLoaded] = useState(false);
+  const meta = useMeta();
+  const dailyEnding = meta.dailyDone[shanghaiDate()];
+  const [dailyOpen, setDailyOpen] = useState(false);
+  const [dailyCounts, setDailyCounts] = useState<Distribution | null>(null);
+  const [dailyError, setDailyError] = useState(false);
+  const openDaily = () => {
+    if (!dailyEnding) {
+      enter(true);
+      return;
+    }
+    setDailyOpen(true);
+    setDailyError(false);
+    void api.client.stats
+      .get({ scope: "daily" })
+      .then(setDailyCounts)
+      .catch(() => setDailyError(true));
+  };
+  const enter = (daily = false) => {
+    start(daily ? dailySeed() : (seed ?? crypto.randomUUID().slice(0, 8)), daily);
+    void navigate({ to: "/play" as never });
+  };
+  useHotkeys({ Enter: () => enter() });
+  return (
+    <div
+      ref={bounds}
+      className="bg-paper relative isolate flex min-h-[max(760px,100svh)] flex-col overflow-hidden"
+    >
+      <div
+        className="bg-paper relative h-[48svh] max-h-[540px] min-h-72 w-full overflow-hidden"
+        style={{ aspectRatio: "16 / 9" }}
+      >
+        {KEY_ART && (
+          <motion.img
+            src={KEY_ART}
+            alt="鹿鸣大学"
+            fetchPriority="high"
+            onLoad={() => setArtLoaded(true)}
+            className="h-full w-full object-cover object-center"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: artLoaded ? 1 : 0 }}
+            transition={{ duration: reduced ? 0 : 0.5 }}
+          />
+        )}
+        <div className="from-paper pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t to-transparent" />
+      </div>
+      <main className="pointer-events-none relative z-10 mx-auto flex w-full max-w-lg flex-1 flex-col items-center px-6 pt-4 pb-40 text-center sm:pt-6 sm:pb-36">
+        <motion.div
+          initial={reduced ? false : { opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+          className="w-full"
+        >
+          <h1 className="mb-8 text-[64px] leading-none font-bold tracking-[-2.125px] sm:mb-9">
+            Re:LIFE
+          </h1>
+          <div className="pointer-events-auto mx-auto flex w-full max-w-72 flex-col gap-3">
+            <Button variant="primary" className="min-h-13 w-full text-lg" onClick={() => enter()}>
+              {seed ? "同款开局" : "入学"}
+            </Button>
+            <div className={`grid gap-2 ${saved ? "grid-cols-3" : "grid-cols-2"}`}>
+              <Button
+                className="px-2 text-sm"
+                aria-label={dailyEnding ? "查看今日去向分布" : "今日新生"}
+                onClick={openDaily}
+              >
+                {dailyEnding ? <Sticker id={ENDINGS[dailyEnding].sticker} size={28} /> : "今日新生"}
+              </Button>
+              {saved && (
+                <Button
+                  className="px-2 text-sm"
+                  onClick={() => void navigate({ to: "/play" as never })}
+                >
+                  继续
+                </Button>
+              )}
+              <Button
+                className="flex-col gap-0 px-2 text-sm"
+                nativeButton={false}
+                render={<a href="/archive" />}
+              >
+                档案室
+                <span className="text-ink-3 text-[10px] leading-4 tabular-nums">
+                  {Object.keys(meta.endings).length +
+                    meta.titles.length +
+                    meta.combos.length} /{" "}
+                  {Object.keys(ENDINGS).length +
+                    Object.keys(TITLES).length +
+                    Object.keys(COMBOS).length}
+                </span>
+              </Button>
+            </div>
+          </div>
+        </motion.div>
+      </main>
+      <Drawer open={dailyOpen} onOpenChange={setDailyOpen} title="今日新生">
+        {dailyEnding && (
+          <div className="bg-paper mb-6 flex items-center gap-4 rounded-lg p-5">
+            <Sticker id={ENDINGS[dailyEnding].sticker} size={56} />
+            <span className="text-xl font-semibold">{ENDINGS[dailyEnding].name}</span>
+          </div>
+        )}
+        {dailyError ? (
+          <p role="status" className="text-ink-3 py-8">
+            去向分布暂时没取到。
+          </p>
+        ) : dailyCounts ? (
+          <DailyBar counts={dailyCounts} />
+        ) : (
+          <p role="status" className="text-ink-3 py-8">
+            正在取回去向…
+          </p>
+        )}
+      </Drawer>
+      <div aria-hidden className="pointer-events-none absolute inset-x-8 inset-y-0 z-0">
+        {rain.map((item, index) => (
+          <motion.div
+            key={index}
+            drag={!reduced}
+            dragConstraints={bounds}
+            dragElastic={0.18}
+            dragMomentum
+            dragTransition={{
+              power: 0.45,
+              timeConstant: 280,
+              bounceStiffness: 500,
+              bounceDamping: 28,
+            }}
+            initial={reduced ? false : { y: -1100, rotate: (index % 2 ? 1 : -1) * 70 }}
+            animate={{ y: 0, rotate: ((index * 37) % 47) - 23 }}
+            transition={{
+              type: "spring",
+              stiffness: 75,
+              damping: 11,
+              delay: reduced ? 0 : index * 0.055,
+            }}
+            whileDrag={{ scale: 1.15, cursor: "grabbing", zIndex: 20 }}
+            className="pointer-events-auto absolute touch-none select-none motion-safe:cursor-grab"
+            style={{
+              left: `calc(${item.x}% - ${item.x * 0.4}px)`,
+              bottom: `${item.bottom + 16}px`,
+              width: "clamp(36px, 4.5vw, 64px)",
+              height: "clamp(36px, 4.5vw, 64px)",
+            }}
+          >
+            <Sticker id={item.sticker} size="100%" />
+          </motion.div>
+        ))}
+      </div>
+    </div>
+  );
 }
