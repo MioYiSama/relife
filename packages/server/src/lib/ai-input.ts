@@ -1,6 +1,13 @@
 import { z } from "zod";
 
-import { BIO_LIMITS, BRIEF_LIMITS, NPCS, type BioInput, type Brief } from "../shared.ts";
+import {
+  BIO_LIMITS,
+  BRIEF_LIMITS,
+  CALLBACK_LINE_MAX,
+  NPCS,
+  type BioInput,
+  type Brief,
+} from "../shared.ts";
 
 const npcId = z.enum(Object.keys(NPCS) as [keyof typeof NPCS, ...(keyof typeof NPCS)[]]);
 const briefShape = {
@@ -31,6 +38,7 @@ const briefShape = {
     .max(BRIEF_LIMITS.npcs),
   recent: z.array(z.string().max(BRIEF_LIMITS.recent)).max(BRIEF_LIMITS.recentCount),
   regrets: z.array(z.string().max(BRIEF_LIMITS.regret)).max(BRIEF_LIMITS.regrets),
+  callback: z.object({ line: z.string().min(1).max(CALLBACK_LINE_MAX) }).optional(),
 };
 
 export const briefSchema = z

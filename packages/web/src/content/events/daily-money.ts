@@ -1,3 +1,4 @@
+import { BALANCE } from "@/game/balance";
 import type { EventDef } from "@/game/types";
 
 const events: EventDef[] = [
@@ -20,13 +21,28 @@ const events: EventDef[] = [
           text: [
             "你按要求整理完文件，收到约定的报酬。早餐吃上了热的，周末补觉计划则变成下周的愿望。",
           ],
-          effects: [{ money: 180 }, { attr: "yueli", add: 2 }, { stress: 7 }],
+          effects: [
+            { money: 180 },
+            { attr: "yueli", add: 2 },
+            { stress: 7 },
+            {
+              when: { stat: "sem", lte: BALANCE.callbacks.setupLastSem.paid_files },
+              then: [{ flag: "mark_paid_files" }],
+            },
+          ],
         },
         fail: {
           text: [
             "文件格式比预想中乱，你补了两轮才交付。报酬照收，整个上午和原本的午休却都搭了进去。",
           ],
-          effects: [{ money: 100 }, { stress: 10 }],
+          effects: [
+            { money: 100 },
+            { stress: 10 },
+            {
+              when: { stat: "sem", lte: BALANCE.callbacks.setupLastSem.paid_files },
+              then: [{ flag: "mark_paid_files" }],
+            },
+          ],
         },
       },
       {

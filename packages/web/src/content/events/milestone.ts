@@ -175,21 +175,39 @@ const events: EventDef[] = [
         label: "挑靠窗的床",
         ok: {
           text: ["你把书包放在窗边，先领到了傍晚的光，也领到了以后关窗的任务。"],
-          effects: [{ attr: "linggan", add: 2 }],
+          effects: [
+            { attr: "linggan", add: 2 },
+            {
+              when: { stat: "sem", lte: BALANCE.callbacks.setupLastSem.window },
+              then: [{ flag: "mark_window" }],
+            },
+          ],
         },
       },
       {
         label: "挑靠门的床",
         ok: {
           text: ["你靠着门放好行李，室友很快记住了你，顺手关门也成了你的日常。"],
-          effects: [{ attr: "renyuan", add: 2 }],
+          effects: [
+            { attr: "renyuan", add: 2 },
+            {
+              when: { stat: "sem", lte: BALANCE.callbacks.setupLastSem.door },
+              then: [{ flag: "mark_door" }],
+            },
+          ],
         },
       },
       {
         label: "爬上剩下的铺",
         ok: {
           text: ["你把课本摆到床头，爬梯有点硌脚，好在暂时没人来借你的桌角。"],
-          effects: [{ attr: "xueshi", add: 2 }],
+          effects: [
+            { attr: "xueshi", add: 2 },
+            {
+              when: { stat: "sem", lte: BALANCE.callbacks.setupLastSem.upper_bunk },
+              then: [{ flag: "mark_upper_bunk" }],
+            },
+          ],
         },
       },
     ],
@@ -328,7 +346,14 @@ const events: EventDef[] = [
         check: { attr: "xueshi", dc: M.cetDc },
         ok: {
           text: ["你在交卷前补完最后一句，查分时终于看到合格，词汇书可以暂时收起来。"],
-          effects: [{ attr: "yueli", add: 3 }, { flag: "cet_passed" }],
+          effects: [
+            { attr: "yueli", add: 3 },
+            { flag: "cet_passed" },
+            {
+              when: { stat: "sem", lte: BALANCE.callbacks.setupLastSem.cet_notes },
+              then: [{ flag: "mark_cet_notes" }],
+            },
+          ],
         },
         fail: {
           text: ["你差一点够到合格线，下学期还得再来。先记住这次最容易卡住的题型。"],

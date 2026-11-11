@@ -1,4 +1,5 @@
 import {
+  CALLBACK_LINE_MAX,
   DESK_TEMPLATE_SLOTS,
   DESK_WORD_COUNTS,
   ENDING_IDS,
@@ -18,6 +19,7 @@ import {
 import { BASE_DECK, CARDS } from "@/content/cards";
 import { DESK_BUILTIN, DESK_TEMPLATES, DESK_WORDS, deskText } from "@/content/desk";
 import { ENDINGS } from "@/content/endings";
+import callbacks, { CALLBACK_MARKS } from "@/content/events/callback";
 import crises, { getRetakeEvent } from "@/content/events/crisis";
 import milestones, { getFirstResultText, getTrackMilestone } from "@/content/events/milestone";
 import { ITEMS, ITEM_RULE_TEXT } from "@/content/items";
@@ -25,7 +27,7 @@ import { MAJORS } from "@/content/majors";
 import { NPCS } from "@/content/npcs";
 import { STICKER_IDS, type StickerId } from "@/content/stickers.gen";
 import { BALANCE } from "@/game/balance";
-import type { CardTag, Effect, EventDef, ItemDef, NpcId, TrackId } from "@/game/types";
+import type { CardTag, Cond, Effect, EventDef, ItemDef, NpcId, TrackId } from "@/game/types";
 import { DailyBar } from "@/ui/ending/DailyBar";
 
 function fixture(id = "test_content"): EventDef {
@@ -286,7 +288,7 @@ describe("content registry", () => {
       ["club", 30],
       ["major", 24],
       ["track", 18],
-      ["daily", 62],
+      ["daily", 70],
       ["ping", 47],
     ] as const) {
       expect(EVENTS.filter((event) => event.pool === pool)).toHaveLength(count);
@@ -556,6 +558,298 @@ describe("content registry", () => {
     expect(
       validateContent([event]).filter((error) => error.includes("no producer for scholarship")),
     ).toEqual([]);
+  });
+});
+
+describe("authored callbacks", () => {
+  const sources = [
+    ["window", "ms_checkin", "挑靠窗的床", ["ok"]],
+    ["door", "ms_checkin", "挑靠门的床", ["ok"]],
+    ["upper_bunk", "ms_checkin", "爬上剩下的铺", ["ok"]],
+    ["class_help", "daily_classroom_called", "承认没懂再请教", ["ok"]],
+    ["cet_notes", "ms_cet", "提笔认真作答", ["ok"]],
+    ["band_cable", "club_band_1", "出钱换根连接线", ["ok"]],
+    ["paid_files", "daily_money_month_end", "接资料整理活", ["ok", "fail"]],
+    ["home_photo", "ping_home_photo", "也拍校园发去", ["ok"]],
+  ] as const;
+
+  // Conservative bounds: unknown/non-semester conditions never establish a timing proof.
+  function semesterBound(condition: Cond, edge: "min" | "max"): number {
+    const unbounded = edge === "min" ? -Infinity : Infinity;
+    if ("all" in condition || "any" in condition) {
+      const all = "all" in condition;
+      const children = "all" in condition ? condition.all : condition.any;
+      const bounds = children.map((child) => semesterBound(child, edge));
+      if (!bounds.length) return unbounded;
+      return all === (edge === "min") ? Math.max(...bounds) : Math.min(...bounds);
+    }
+    if ("stat" in condition && condition.stat === "sem") {
+      return condition.eq ?? (edge === "min" ? condition.gte : condition.lte) ?? unbounded;
+    }
+    return unbounded;
+  }
+
+  function linkage(events: readonly EventDef[]) {
+    const reads: { id: string; eventId: string }[] = [];
+    const producers: { id: string; location: string; upper: number }[] = [];
+    function conditionReads(condition: Cond | undefined, eventId: string): void {
+      if (!condition) return;
+      if ("all" in condition || "any" in condition) {
+        const children = "all" in condition ? condition.all : condition.any;
+        for (const child of children) conditionReads(child, eventId);
+      } else if ("not" in condition) {
+        conditionReads(condition.not, eventId);
+      } else if ("flag" in condition && condition.flag.startsWith("mark_")) {
+        reads.push({ id: condition.flag, eventId });
+      }
+    }
+    function effects(
+      values: readonly Effect[],
+      conditions: Cond[],
+      eventId: string,
+      location: string,
+    ): void {
+      for (const effect of values) {
+        if ("when" in effect) {
+          conditionReads(effect.when, eventId);
+          effects(effect.then, [...conditions, effect.when], eventId, location);
+          effects(effect.else ?? [], [...conditions, { not: effect.when }], eventId, location);
+        } else if ("chance" in effect) {
+          effects(effect.then, conditions, eventId, location);
+          effects(effect.else ?? [], conditions, eventId, location);
+        } else if ("flag" in effect && effect.flag.startsWith("mark_") && effect.value !== false) {
+          producers.push({
+            id: effect.flag,
+            location,
+            upper: Math.min(...conditions.map((condition) => semesterBound(condition, "max"))),
+          });
+        }
+      }
+    }
+    for (const event of events) {
+      conditionReads(event.when, event.id);
+      for (const choice of event.choices) {
+        conditionReads(choice.when, event.id);
+        const conditions = [event.when, choice.when].filter(
+          (condition): condition is Cond => condition !== undefined,
+        );
+        effects(choice.ok.effects, conditions, event.id, `${event.id}/${choice.label}/ok`);
+        if (choice.fail) {
+          effects(choice.fail.effects, conditions, event.id, `${event.id}/${choice.label}/fail`);
+        }
+      }
+    }
+    return { reads, producers };
+  }
+
+  test("keeps all callback tuning at the accepted values", () => {
+    expect(BALANCE.callbacks).toEqual({
+      weight: 120,
+      handwrittenDelay: 2,
+      aiDelay: 1,
+      setupLastSem: {
+        window: 0,
+        door: 0,
+        upper_bunk: 0,
+        class_help: 4,
+        cet_notes: 2,
+        band_cable: 3,
+        paid_files: 3,
+        home_photo: 3,
+      },
+      cost: {
+        window: 20,
+        door: 40,
+        upper_bunk: 30,
+        class_help: 20,
+        cet_notes: 20,
+        band_cable: 40,
+        paid_files: 20,
+        home_photo: 30,
+      },
+      attrGain: 2,
+      effortStress: 3,
+      reliefStress: -2,
+      roommateGain: 2,
+      randomMeanMin: 0.5,
+      randomMeanMax: 2,
+    });
+  });
+
+  test("links exactly eight real outcome flags to one registered callback each", () => {
+    const { reads, producers } = linkage(EVENTS);
+    const readIds = [...new Set(reads.map((read) => read.id))].sort();
+    const producedIds = [...new Set(producers.map((producer) => producer.id))].sort();
+    expect(readIds).toHaveLength(8);
+    expect(producedIds).toHaveLength(8);
+    expect(readIds).toEqual(producedIds);
+    expect(producedIds).toEqual(sources.map(([suffix]) => `mark_${suffix}`).sort());
+    expect(producers.map(({ id, location }) => `${id}/${location}`).sort()).toEqual(
+      sources
+        .flatMap(([suffix, eventId, label, outcomes]) =>
+          outcomes.map((outcome) => `mark_${suffix}/${eventId}/${label}/${outcome}`),
+        )
+        .sort(),
+    );
+    expect(callbacks).toHaveLength(8);
+    for (const [suffix, eventId, label, outcomes] of sources) {
+      const id = `mark_${suffix}`;
+      const callbackId = `callback_${suffix}`;
+      const callback = EVENT_BY_ID[callbackId]!;
+      expect(callbacks.filter((event) => event.id === callbackId)).toEqual([callback]);
+      expect(EVENTS.filter((event) => event.id === callbackId)).toEqual([callback]);
+      expect(reads.filter((read) => read.id === id)).toEqual([{ id, eventId: callbackId }]);
+      expect(callback.when).toEqual({
+        all: [
+          { flag: id },
+          {
+            stat: "sem",
+            gte: BALANCE.callbacks.setupLastSem[suffix] + BALANCE.callbacks.handwrittenDelay,
+          },
+        ],
+      });
+      const minimum = semesterBound(callback.when!, "min");
+      expect(Number.isFinite(minimum)).toBe(true);
+      for (const producer of producers.filter((producer) => producer.id === id)) {
+        expect(Number.isFinite(producer.upper)).toBe(true);
+        expect(producer.upper + BALANCE.callbacks.handwrittenDelay).toBeLessThanOrEqual(minimum);
+      }
+      const choice = EVENT_BY_ID[eventId]!.choices.find((choice) => choice.label === label)!;
+      for (const outcome of outcomes) {
+        expect(choice[outcome]!.effects).toContainEqual({
+          when: { stat: "sem", lte: BALANCE.callbacks.setupLastSem[suffix] },
+          then: [{ flag: id }],
+        });
+      }
+    }
+  });
+
+  test("walks all condition forms and both conditional/chance outcome branches", () => {
+    const event = fixture("nested_callback_proof");
+    event.when = { all: [{ stat: "sem", lte: 4 }, { any: [{ not: { flag: "mark_event" } }] }] };
+    event.choices[0]!.when = { flag: "mark_choice" };
+    event.choices[0]!.ok.effects = [
+      {
+        when: { flag: "mark_effect" },
+        then: [{ chance: 0.5, then: [{ flag: "mark_then" }], else: [{ flag: "mark_else" }] }],
+        else: [{ flag: "mark_false", value: false }, { flag: "mark_other" }],
+      },
+    ];
+    event.choices[0]!.fail = {
+      text: [],
+      effects: [{ when: { stat: "sem", lte: 2 }, then: [{ flag: "mark_fail" }] }],
+    };
+    const { reads, producers } = linkage([event]);
+    expect(reads.map((read) => read.id)).toEqual(["mark_event", "mark_choice", "mark_effect"]);
+    expect(producers).toEqual([
+      { id: "mark_then", location: `${event.id}/借走这本书/ok`, upper: 4 },
+      { id: "mark_else", location: `${event.id}/借走这本书/ok`, upper: 4 },
+      { id: "mark_other", location: `${event.id}/借走这本书/ok`, upper: 4 },
+      { id: "mark_fail", location: `${event.id}/借走这本书/fail`, upper: 2 },
+    ]);
+    expect(
+      semesterBound(
+        {
+          any: [
+            { stat: "sem", lte: 1 },
+            { stat: "sem", lte: 3 },
+          ],
+        },
+        "max",
+      ),
+    ).toBe(3);
+    expect(
+      semesterBound(
+        {
+          any: [
+            { stat: "sem", gte: 2 },
+            { stat: "sem", gte: 4 },
+          ],
+        },
+        "min",
+      ),
+    ).toBe(2);
+  });
+
+  test("uses the ordered authored fact table with the shared wire bound", () => {
+    const { producers } = linkage(EVENTS);
+    expect(CALLBACK_MARKS.map((mark) => mark.id)).toEqual(
+      sources.map(([suffix]) => `mark_${suffix}`),
+    );
+    expect(CALLBACK_MARKS.map((mark) => mark.callbackId)).toEqual(
+      callbacks.map((event) => event.id),
+    );
+    expect([...new Set(CALLBACK_MARKS.map((mark) => mark.id))].sort()).toEqual(
+      [...new Set(producers.map((producer) => producer.id))].sort(),
+    );
+    expect(new Set(CALLBACK_MARKS.map((mark) => mark.callbackId)).size).toBe(8);
+    for (const { line } of CALLBACK_MARKS) {
+      expect(line.trim()).toBe(line);
+      expect(line.length).toBeGreaterThan(0);
+      expect(line.length).toBeLessThanOrEqual(CALLBACK_LINE_MAX);
+      expect(line).not.toMatch(/[{}他她]/u);
+    }
+  });
+
+  test("preserves cost/effort versus free relief, refusal labels and STYLE bounds", () => {
+    const attrs = [
+      "yueli",
+      "renyuan",
+      "linggan",
+      "xueshi",
+      "xueshi",
+      "linggan",
+      "yueli",
+      "linggan",
+    ];
+    const refusals: Record<string, true> = {
+      callback_upper_bunk: true,
+      callback_band_cable: true,
+      callback_paid_files: true,
+    };
+    for (const [index, event] of callbacks.entries()) {
+      const suffix = sources[index]![0];
+      expect(event).toMatchObject({
+        kind: "scene",
+        pool: "daily",
+        once: true,
+        weight: 120,
+        sticker: "books",
+      });
+      expect(event.tags).toBeUndefined();
+      expect(event.choices).toHaveLength(2);
+      const [effort, relief] = event.choices;
+      expect(effort!.cost).toBe(BALANCE.callbacks.cost[suffix]);
+      expect(effort!.ok.effects).toEqual([
+        { attr: attrs[index], add: BALANCE.callbacks.attrGain },
+        { stress: BALANCE.callbacks.effortStress },
+        ...(index < 3 ? [{ npc: "roommates", add: BALANCE.callbacks.roommateGain }] : []),
+      ]);
+      expect(effort!.sayNo).toBeUndefined();
+      expect(relief!.cost).toBeUndefined();
+      expect(relief!.when).toBeUndefined();
+      expect(relief!.ok.effects).toEqual([{ stress: BALANCE.callbacks.reliefStress }]);
+      expect(relief!.sayNo).toBe(refusals[event.id]);
+      expect(event.text.length).toBeLessThanOrEqual(BALANCE.content.paragraphMax);
+      expect(Array.from(event.text.join("")).length).toBeGreaterThanOrEqual(
+        BALANCE.content.bodyMin,
+      );
+      expect(Array.from(event.text.join("")).length).toBeLessThanOrEqual(BALANCE.content.bodyMax);
+      expect(event.text.join("")).not.toMatch(/[他她]/u);
+      for (const choice of event.choices) {
+        expect(choice.check).toBeUndefined();
+        expect(choice.chance).toBeUndefined();
+        expect(choice.fail).toBeUndefined();
+        expect(Array.from(choice.label).length).toBeLessThanOrEqual(BALANCE.content.labelMax);
+        expect(Array.from(choice.ok.text.join("")).length).toBeGreaterThanOrEqual(
+          BALANCE.content.outcomeMin,
+        );
+        expect(Array.from(choice.ok.text.join("")).length).toBeLessThanOrEqual(
+          BALANCE.content.outcomeMax,
+        );
+        expect(choice.label + choice.ok.text.join("")).not.toMatch(/[他她]/u);
+      }
+    }
   });
 });
 

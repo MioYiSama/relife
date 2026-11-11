@@ -1,3 +1,4 @@
+import { BALANCE } from "@/game/balance";
 import type { EventDef } from "@/game/types";
 
 const events: EventDef[] = [
@@ -597,7 +598,16 @@ const events: EventDef[] = [
     choices: [
       {
         label: "也拍校园发去",
-        ok: { text: ["你绕路拍下一树花，家里问这是什么品种。"], effects: [{ stress: -2 }] },
+        ok: {
+          text: ["你绕路拍下一树花，家里问这是什么品种。"],
+          effects: [
+            { stress: -2 },
+            {
+              when: { stat: "sem", lte: BALANCE.callbacks.setupLastSem.home_photo },
+              then: [{ flag: "mark_home_photo" }],
+            },
+          ],
+        },
       },
       {
         label: "回个大拇指",

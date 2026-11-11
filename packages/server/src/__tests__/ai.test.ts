@@ -6,7 +6,15 @@ import { dayAt } from "../lib/db.ts";
 import { globalUsageKey, usageKey } from "../lib/limit.ts";
 import type { Llm, LlmRequest } from "../lib/llm.ts";
 import router from "../routes/index.ts";
-import { AI_LIMITS, BIO_LIMITS, BRIEF_LIMITS, NPCS, type BioInput, type Brief } from "../shared.ts";
+import {
+  AI_LIMITS,
+  BIO_LIMITS,
+  BRIEF_LIMITS,
+  CALLBACK_LINE_MAX,
+  NPCS,
+  type BioInput,
+  type Brief,
+} from "../shared.ts";
 
 const identity = {
   clientId: "a1111111-1111-4111-8111-111111111111",
@@ -162,6 +170,67 @@ async function submitBrief(
 }
 
 describe("AI input contracts", () => {
+  test.each([0, 81])(
+    "rejects a %i-character callback before model or usage writes",
+    async (length) => {
+      const { client, calls, db } = setup();
+      const input: Brief = { ...brief, callback: { line: "x".repeat(length) } };
+      expect(JSON.stringify(input).length).toBeLessThan(BRIEF_LIMITS.chars);
+      await expect(client.ai.semester({ ...identity, sem: 1, brief: input })).rejects.toMatchObject(
+        {
+          code: "BAD_REQUEST",
+        },
+      );
+      expect(calls).toHaveLength(0);
+      expect(db.tables.size).toBe(0);
+    },
+  );
+
+  test("counts callback data toward the unchanged whole-brief boundary", async () => {
+    const input: Brief = {
+      ...brief,
+      recent: Array(BRIEF_LIMITS.recentCount).fill("x".repeat(BRIEF_LIMITS.recent)),
+      callback: { line: "x".repeat(CALLBACK_LINE_MAX) },
+    };
+    expect(BRIEF_LIMITS.chars).toBe(2000);
+    let padding = BRIEF_LIMITS.chars - JSON.stringify(input).length;
+    expect(padding).toBeGreaterThan(0);
+    input.recent = input.recent.map((line) =>
+      Array.from(line, () => {
+        if (padding >= 5) {
+          padding -= 5;
+          return "\u0000";
+        }
+        if (padding > 0) {
+          padding -= 1;
+          return "\n";
+        }
+        return "x";
+      }).join(""),
+    );
+    expect(padding).toBe(0);
+    expect(JSON.stringify(input)).toHaveLength(BRIEF_LIMITS.chars);
+    const accepted = setup();
+    expect(await accepted.client.ai.semester({ ...identity, sem: 1, brief: input })).toMatchObject({
+      ok: true,
+    });
+    expect(accepted.calls).toHaveLength(1);
+    expect(JSON.parse(accepted.calls[0]!.messages[1]!.content)).toEqual(input);
+
+    const recent = [...input.recent];
+    const index = recent.findIndex((line) => line.includes("x"));
+    expect(index).toBeGreaterThanOrEqual(0);
+    recent[index] = recent[index]!.replace("x", "\n");
+    const overflow = { ...input, recent };
+    expect(JSON.stringify(overflow)).toHaveLength(BRIEF_LIMITS.chars + 1);
+    const rejected = setup();
+    await expect(
+      rejected.client.ai.semester({ ...identity, sem: 1, brief: overflow }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(rejected.calls).toHaveLength(0);
+    expect(rejected.db.tables.size).toBe(0);
+  });
+
   describe.each(["semester", "chat", "bio"] as const)("%s", (route) => {
     test.each(oversizedBriefCases)(
       "rejects oversized $field before model or usage writes",
@@ -306,7 +375,31 @@ describe("AI input contracts", () => {
 });
 
 describe("AI routes", () => {
-  test("semester clamps effects, drops unknown NPCs, and truncates the fourth effect", async () => {
+  test.each([
+    { kind: "80-character boundary", line: "x".repeat(80) },
+    { kind: "authored fact", line: "玩家曾向老秦承认没有听懂，并在课后留下请教。" },
+  ])("semester preserves the exact callback $kind in user JSON", async ({ line }) => {
+    const { client, calls } = setup();
+    const input: Brief = { ...brief, callback: { line } };
+    expect(CALLBACK_LINE_MAX).toBe(80);
+    expect(await client.ai.semester({ ...identity, sem: 1, brief: input })).toMatchObject({
+      ok: true,
+    });
+    expect(calls).toHaveLength(1);
+    const messages = calls[0]!.messages;
+    expect(messages).toHaveLength(2);
+    expect(messages[1]).toEqual({ role: "user", content: JSON.stringify(input) });
+    expect(JSON.parse(messages[1]!.content).callback).toEqual({ line });
+    const instruction =
+      "若档案含 callback，scene 必须接着 callback.line 中已经发生的事写出后续，不要改写这件事或另起无关情境；ping 仍按原规则写。";
+    const system = messages[0]!;
+    expect(system.role).toBe("system");
+    expect(system.content.split("\n")[3]).toBe(instruction);
+    expect(system.content.split(instruction)).toHaveLength(2);
+    expect(system.content).not.toContain(line);
+  });
+
+  test("semester without a callback preserves its brief and output normalization", async () => {
     const { client, calls } = setup();
     const result = await client.ai.semester({ ...identity, sem: 1, brief });
     expect(result.ok).toBe(true);
@@ -318,6 +411,7 @@ describe("AI routes", () => {
     expect(calls[0]!.messages[0]!.content).not.toContain("{{");
     expect(calls[0]!.messages[0]!.content).toContain("ziheng 周自横");
     expect(JSON.parse(calls[0]!.messages[1]!.content)).toEqual(brief);
+    expect(JSON.parse(calls[0]!.messages[1]!.content)).not.toHaveProperty("callback");
   });
 
   test("unknown attributes are dropped and all four effect bounds are enforced", async () => {
@@ -399,6 +493,7 @@ describe("AI routes", () => {
       verdict: { affinity: 10, stress: -10, line: "一起吃了早餐" },
     });
     expect(calls[0]!.messages[0]!.content).not.toContain("{{");
+    expect(calls[0]!.messages[0]!.content).not.toContain('"callback"');
     expect(calls[0]!.messages[1]).toEqual({ role: "assistant", content: "早。" });
     expect(calls[0]!.messages[2]).toEqual({ role: "user", content: "【最后一轮】晚安" });
   });
@@ -480,11 +575,14 @@ describe("AI routes", () => {
     npcLines: [],
     log: [],
   };
-  test("bio yields chunks as an oRPC event iterator", async () => {
-    const { client } = setup();
+  test("bio yields chunks as an oRPC event iterator without adding a callback", async () => {
+    const { client, calls } = setup();
     const chunks: string[] = [];
     for await (const chunk of await client.ai.bio({ ...identity, dossier })) chunks.push(chunk);
     expect(chunks).toEqual(["你翻开了课本。", "十年后，你还记得那顿早餐。"]);
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(calls[0]!.messages[1]!.content)).toEqual(dossier);
+    expect(JSON.parse(calls[0]!.messages[1]!.content)).not.toHaveProperty("callback");
   });
 
   test("bio ends quietly on provider failure or missing configuration", async () => {

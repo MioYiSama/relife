@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
 import { EVENTS } from "@/content";
-import { newRun } from "@/game/engine";
+import { newRun, reduce } from "@/game/engine";
 import { goalBase } from "@/game/goals";
 import { createShopItems } from "@/game/shop";
 import type { MetaSnapshot, RunState } from "@/game/types";
@@ -36,6 +36,58 @@ afterEach(() => {
 });
 
 describe("run persistence", () => {
+  test("defaults missing marks throughout version-1 pending reroll snapshots", () => {
+    const run = fresh();
+    const base = fresh();
+    const nested = fresh();
+    const def = EVENTS.find((event) => event.id === "daily_money_month_end")!;
+    run.phase = "outcome";
+    run.event = { def, picked: 0, rerollBase: base };
+    base.event = { def, rerollBase: nested };
+    for (const state of [run, base, nested]) Reflect.deleteProperty(state, "marks");
+    const serialized = JSON.stringify(run);
+    items.set(RUN_KEY, serialized);
+    const loaded = readRun()!;
+    expect(loaded.marks).toEqual([]);
+    expect(loaded.event!.rerollBase!.marks).toEqual([]);
+    expect(loaded.event!.rerollBase!.event!.rerollBase!.marks).toEqual([]);
+    expect(items.get(RUN_KEY)).toBe(serialized);
+    expect(loaded.v).toBe(1);
+  });
+
+  test("an old pending reroll cannot restore undefined marks", () => {
+    const run = fresh();
+    run.phase = "event";
+    run.sem = 2;
+    run.talents = ["dierci"];
+    run.event = { def: EVENTS.find((event) => event.id === "ms_cet")! };
+    run.rng.checks = [4294967295, 4294967295, 0, 0];
+    const failed = reduce(run, { t: "choose", index: 0 });
+    Reflect.deleteProperty(failed, "marks");
+    Reflect.deleteProperty(failed.event!.rerollBase!, "marks");
+    writeRun(failed);
+    const loaded = readRun()!;
+    loaded.rng.checks = [0, 0, 0, 0];
+    const rerolled = reduce(loaded, { t: "reroll" });
+    expect(rerolled.event?.result?.ok).toBe(true);
+    expect(rerolled.marks.map((mark) => mark.id)).toEqual(["mark_cet_notes"]);
+  });
+
+  test("round-trips recorded marks, consumed counterparts and cached AI metadata", () => {
+    const run = fresh();
+    run.marks = [
+      { id: "mark_window", sem: 0, line: "玩家入学时挑了靠窗的床，也接下了关窗的任务。" },
+    ];
+    run.seen.push("callback_window");
+    run.ai[2] = {
+      scene: EVENTS.find((event) => event.id === "callback_window")!,
+      callbackMarkId: "mark_window",
+      usedScene: true,
+    };
+    expect(writeRun(run)).toBe(true);
+    expect(readRun()).toEqual(run);
+  });
+
   test("round-trips a real run without changing its data", () => {
     const run = fresh();
     expect(writeRun(run)).toBe(true);

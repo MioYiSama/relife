@@ -835,10 +835,17 @@ export interface RunState {
   pendingBlocks: number;
   forcedQueue: { id: string; due: { sem: number; turn: number } }[];
   seen: string[];
+  marks: { id: string; sem: number; line: string }[];
   /** AI content per semester */
   ai: Record<
     number,
-    { scene?: EventDef; ping?: EventDef; usedScene?: boolean; usedPing?: boolean }
+    {
+      scene?: EventDef;
+      ping?: EventDef;
+      usedScene?: boolean;
+      usedPing?: boolean;
+      callbackMarkId?: string;
+    }
   >;
   aiEnabled: boolean;
   desk: DeskMessage[];
@@ -900,7 +907,7 @@ export type Action =
   | { t: "finalsStrategy"; id: StrategyId }
   | { t: "pickBreak"; id: BreakId; sub?: "mountain" | "sea" | "city" }
   | { t: "buyItem"; id: ItemId }
-  | { t: "aiContent"; sem: number; scene?: EventDef; ping?: EventDef }
+  | { t: "aiContent"; sem: number; scene?: EventDef; ping?: EventDef; callbackMarkId?: string }
   | { t: "nightTalkResult"; npc: NpcId; affinity: number; stress: number; line: string }
   | { t: "deskLoaded"; items: DeskMessage[] }
   | { t: "setAi"; enabled: boolean };

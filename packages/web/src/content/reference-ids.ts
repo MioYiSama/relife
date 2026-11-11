@@ -35,6 +35,14 @@ export const ITEM_IDS: Readonly<Record<string, true>> = {
   gamepad: true,
 };
 export const EVENT_IDS: Readonly<Record<string, true>> = {
+  callback_window: true,
+  callback_door: true,
+  callback_upper_bunk: true,
+  callback_class_help: true,
+  callback_cet_notes: true,
+  callback_band_cable: true,
+  callback_paid_files: true,
+  callback_home_photo: true,
   arc_duoduo_1: true,
   arc_duoduo_2: true,
   arc_duoduo_3: true,

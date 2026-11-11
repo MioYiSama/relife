@@ -1,3 +1,4 @@
+import { BALANCE } from "@/game/balance";
 import type { EventDef } from "@/game/types";
 
 const basketballMarathon: EventDef = {
@@ -104,7 +105,15 @@ const events: EventDef[] = [
         cost: 80,
         ok: {
           text: ["电流声总算消失了。你蹲在音箱旁听完一整首，自己的段落只能留到下次再练。"],
-          effects: [{ attr: "yueli", add: 2 }, { attr: "renyuan", add: 2 }, { stress: 2 }],
+          effects: [
+            { attr: "yueli", add: 2 },
+            { attr: "renyuan", add: 2 },
+            { stress: 2 },
+            {
+              when: { stat: "sem", lte: BALANCE.callbacks.setupLastSem.band_cable },
+              then: [{ flag: "mark_band_cable" }],
+            },
+          ],
         },
       },
     ],

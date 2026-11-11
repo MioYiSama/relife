@@ -54,6 +54,11 @@ function normalizeGoals(run: RunState): void {
   if (run.event?.rerollBase) normalizeGoals(run.event.rerollBase);
 }
 
+function normalizeMarks(run: RunState): void {
+  run.marks ??= [];
+  if (run.event?.rerollBase) normalizeMarks(run.event.rerollBase);
+}
+
 function normalizeMutator(run: RunState): void {
   if (!Object.hasOwn(run, "mutator")) run.mutator = run.daily ? mutatorFor(run.seed) : null;
   if (run.event?.rerollBase) normalizeMutator(run.event.rerollBase);
@@ -81,6 +86,7 @@ export function readRun(): RunState | null {
   normalizeItems(run);
   normalizeGoals(run);
   normalizeMutator(run);
+  normalizeMarks(run);
   return run;
 }
 

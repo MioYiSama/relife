@@ -1,6 +1,7 @@
 import { EVENTS, EVENT_BY_ID } from "../content";
 import { CLUBS } from "../content/clubs";
 import { ENDINGS } from "../content/endings";
+import { CALLBACK_MARKS } from "../content/events/callback";
 import { getRetakeEvent } from "../content/events/crisis";
 import { getTrackMilestone, getFirstResultText } from "../content/events/milestone";
 import { MAJORS } from "../content/majors";
@@ -197,6 +198,14 @@ function seniorKept(s: RunState, event: EventDef): EventDef {
   event.choices[1]!.ok.effects.unshift({ removeCard: last.topCardId });
   return event;
 }
+/** A cached attachment is valid only while its recorded thread remains unsettled. */
+export function availableCallback(s: RunState, id: string) {
+  const entry = CALLBACK_MARKS.find((entry) => entry.id === id);
+  if (!entry || s.seen.includes(entry.callbackId)) return undefined;
+  return s.marks.some((mark) => mark.id === id && s.sem - mark.sem >= BALANCE.callbacks.aiDelay)
+    ? entry
+    : undefined;
+}
 export function pickEvent(s: RunState): void {
   let e: EventDef | undefined;
   const schedule: Record<string, string> = {
@@ -272,7 +281,12 @@ export function pickEvent(s: RunState): void {
     } else {
       const pool = candidates.length
         ? candidates
-        : EVENTS.filter((x) => x.pool === "daily" && matches(s, x.when));
+        : EVENTS.filter(
+            (x) =>
+              x.pool === "daily" &&
+              matches(s, x.when) &&
+              (x.once !== true || !s.seen.includes(x.id)),
+          );
       const pools = FREE_POOLS.filter((p) => pool.some((x) => x.pool === p));
       const chosen = weighted(s, "events", pools, (p) => poolWeight(s, p));
       e = weighted(
@@ -283,16 +297,19 @@ export function pickEvent(s: RunState): void {
       );
       // Both draws above always happen, so AI content never shifts the events stream.
       const ai = s.ai[s.sem];
+      const callback = ai?.callbackMarkId ? availableCallback(s, ai.callbackMarkId) : undefined;
       if (
         chosen === "daily" &&
         s.sem >= 1 &&
         s.sem <= 6 &&
         s.aiEnabled &&
         ai?.scene &&
-        !ai.usedScene
+        !ai.usedScene &&
+        (ai.callbackMarkId === undefined || callback !== undefined)
       ) {
         e = ai.scene;
         ai.usedScene = true;
+        if (callback) s.seen.push(callback.callbackId);
       }
     }
   }
@@ -324,7 +341,19 @@ export function resolveChoice(s: RunState, index: number): boolean {
   const ok = p === undefined || random(s, "checks") < p;
   const outcome = ok ? c.ok : c.fail!;
   if (!outcome) return false;
+  let previouslySet = 0;
+  for (let i = 0; i < CALLBACK_MARKS.length; i++)
+    if (s.flags[CALLBACK_MARKS[i]!.id]) previouslySet |= 1 << i;
   const deltas = applyEffects(s, [...(c.cost ? [{ money: -c.cost }] : []), ...outcome.effects]);
+  for (let i = 0; i < CALLBACK_MARKS.length; i++) {
+    const entry = CALLBACK_MARKS[i]!;
+    if (
+      !(previouslySet & (1 << i)) &&
+      s.flags[entry.id] &&
+      !s.marks.some((mark) => mark.id === entry.id)
+    )
+      s.marks.push({ id: entry.id, sem: s.sem, line: entry.line });
+  }
   if (c.sayNo) s.flags.said_no = true;
   if (c.check && p !== undefined) {
     count(s, ok ? "checksWon" : "checksLost");

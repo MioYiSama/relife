@@ -25,6 +25,7 @@ import {
   resolveChoice,
   choiceViews,
   takeDueForcedEvent,
+  availableCallback,
 } from "./events";
 import { prepareFinals, takeFinals } from "./finals";
 import { goalBase, goalOffer } from "./goals";
@@ -114,6 +115,7 @@ export function newRun(
     pendingBlocks: 0,
     forcedQueue: [],
     seen: [],
+    marks: [],
     ai: {},
     aiEnabled: opts.aiEnabled ?? true,
     desk: [],
@@ -220,12 +222,21 @@ export function reduce(state: RunState, a: Action): RunState {
   }
   if (a.t === "aiContent") {
     if (a.sem < 1 || a.sem > 7 || (!a.scene && !a.ping)) return state;
+    const scene =
+      a.scene && (a.callbackMarkId === undefined || availableCallback(state, a.callbackMarkId))
+        ? a.scene
+        : undefined;
+    if (!scene && !a.ping) return state;
     const s = structuredClone(state);
     s.ai[a.sem] = {
       ...s.ai[a.sem],
-      ...(a.scene ? { scene: structuredClone(a.scene) } : {}),
+      ...(scene ? { scene: structuredClone(scene) } : {}),
       ...(a.ping ? { ping: structuredClone(a.ping) } : {}),
     };
+    if (scene) {
+      if (a.callbackMarkId === undefined) delete s.ai[a.sem]!.callbackMarkId;
+      else s.ai[a.sem]!.callbackMarkId = a.callbackMarkId;
+    }
     return s;
   }
   if (a.t === "deskLoaded") {

@@ -1,3 +1,4 @@
+import { BALANCE } from "@/game/balance";
 import type { EventDef } from "@/game/types";
 
 const events: EventDef[] = [
@@ -83,6 +84,10 @@ const events: EventDef[] = [
             { npc: "laoqin", add: 1 },
             { attr: "yueli", add: 1 },
             { stress: 3 },
+            {
+              when: { stat: "sem", lte: BALANCE.callbacks.setupLastSem.class_help },
+              then: [{ flag: "mark_class_help" }],
+            },
           ],
         },
       },

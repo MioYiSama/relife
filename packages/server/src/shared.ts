@@ -48,6 +48,7 @@ export interface Brief {
   npcs: { id: SharedNpcId; name: string; affinity: number }[];
   recent: string[];
   regrets: string[];
+  callback?: { line: string };
 }
 
 export interface BioInput extends Brief {
@@ -145,6 +146,8 @@ export const DESK_TEMPLATE_SLOTS = [
 ] as const;
 
 // String limits count UTF-16 units; collection limits count entries.
+export const CALLBACK_LINE_MAX = 80;
+
 export const BRIEF_LIMITS = {
   name: 16,
   major: 12,

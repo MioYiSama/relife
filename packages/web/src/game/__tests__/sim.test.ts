@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from "vite-plus/test";
 
 import { ENDINGS } from "../../content/endings";
+import callbacks from "../../content/events/callback";
 import { MUTATOR_IDS, type MutatorId } from "../../content/mutators";
 import { dailySeed } from "../../lib/date";
 import { BALANCE, gpa } from "../balance";
@@ -35,9 +36,11 @@ interface Simulation {
   promiseAffinityNet: number;
   goalsKept: number;
   goalsMissed: number;
+  callbacks: number;
 }
 
 const simulations = {} as Record<Policy, Simulation>;
+const callbackTitles = new Set(callbacks.map((event) => event.title));
 
 interface DailyRuleMetrics {
   completed: number;
@@ -150,6 +153,7 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
         promiseAffinityNet: 0,
         goalsKept: 0,
         goalsMissed: 0,
+        callbacks: 0,
       };
       for (let index = 0; index < RUNS; index++) {
         const seed = `sim-${index}`;
@@ -185,6 +189,7 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
         result.promiseAffinityNet += state.counters.promise_affinity_net ?? 0;
         result.goalsKept += state.counters.goals_kept ?? 0;
         result.goalsMissed += state.counters.goals_missed ?? 0;
+        result.callbacks += state.log.filter((entry) => callbackTitles.has(entry.text)).length;
       }
       result.gpas.sort((a, b) => a - b);
       result.medianGpa = (result.gpas[RUNS / 2 - 1]! + result.gpas[RUNS / 2]!) / 2;
@@ -228,6 +233,7 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
         promisesKept: simulations[policy].promisesKept / RUNS,
         promisesBroken: simulations[policy].promisesBroken / RUNS,
         promiseAffinityNet: simulations[policy].promiseAffinityNet / RUNS,
+        callbacksPerRun: simulations[policy].callbacks / RUNS,
         goalsKept: simulations[policy].goalsKept,
         goalsMissed: simulations[policy].goalsMissed,
         goalsKeptRate:
@@ -236,6 +242,12 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
       })),
     );
   }, 0);
+
+  test("random players resolve handwritten callbacks at the target frequency", () => {
+    const mean = simulations.random.callbacks / RUNS;
+    expect(mean).toBeGreaterThanOrEqual(BALANCE.callbacks.randomMeanMin);
+    expect(mean).toBeLessThanOrEqual(BALANCE.callbacks.randomMeanMax);
+  });
 
   test("the three policies together reach at least forty different endings", () => {
     const endings = new Set(POLICIES.flatMap((policy) => Object.keys(simulations[policy].endings)));

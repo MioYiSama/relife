@@ -82,6 +82,7 @@ function fixture(): RunState {
     pendingBlocks: 0,
     forcedQueue: [],
     seen: [],
+    marks: [],
     ai: {},
     aiEnabled: false,
     desk: [],

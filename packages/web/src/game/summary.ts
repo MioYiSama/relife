@@ -2,6 +2,7 @@ import { BIO_LIMITS, BRIEF_LIMITS, type BioInput, type Brief } from "@relife/ser
 
 import { CLUBS } from "@/content/clubs";
 import { ENDINGS } from "@/content/endings";
+import { CALLBACK_MARKS } from "@/content/events/callback";
 import { MAJORS } from "@/content/majors";
 import { NPCS } from "@/content/npcs";
 import { REGRETS } from "@/content/regrets";
@@ -91,9 +92,29 @@ export function wrappedData(state: RunState): WrappedData {
   };
 }
 
-export function brief(state: RunState): Brief {
+/** Select one authored fact without reserving it or advancing any random stream. */
+export function callbackMark(state: RunState): RunState["marks"][number] | undefined {
+  let oldest: RunState["marks"][number] | undefined;
+  for (const mark of state.marks) {
+    const entry = CALLBACK_MARKS.find((entry) => entry.id === mark.id);
+    if (
+      !entry ||
+      state.sem - mark.sem < BALANCE.callbacks.aiDelay ||
+      state.seen.includes(entry.callbackId) ||
+      Object.values(state.ai).some(
+        (slot) => slot.scene && !slot.usedScene && slot.callbackMarkId === mark.id,
+      )
+    )
+      continue;
+    if (!oldest || mark.sem < oldest.sem) oldest = { ...mark, line: entry.line };
+  }
+  return oldest;
+}
+
+export function brief(state: RunState, callback?: Brief["callback"]): Brief {
   const limits = BALANCE.outcomes.summary;
   const result: Brief = {
+    ...(callback ? { callback } : {}),
     name: state.name.slice(0, BRIEF_LIMITS.name),
     major: MAJORS[state.majorId].name.slice(0, BRIEF_LIMITS.major),
     sem: state.sem,

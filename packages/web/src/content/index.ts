@@ -16,6 +16,7 @@ import xiazhi from "./events/arc-xiazhi";
 import xinghe from "./events/arc-xinghe";
 import yiwei from "./events/arc-yiwei";
 import ziheng from "./events/arc-ziheng";
+import callbacks from "./events/callback";
 import club from "./events/club";
 import crisis from "./events/crisis";
 import body from "./events/daily-body";
@@ -88,6 +89,7 @@ export const EVENTS: EventDef[] = [
   ...course,
   ...money,
   ...body,
+  ...callbacks,
   ...pings,
 ];
 export const EVENT_BY_ID: Record<string, EventDef> = Object.fromEntries(
