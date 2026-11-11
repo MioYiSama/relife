@@ -1,5 +1,6 @@
 // Shared contract for the Re:LIFE engine, content and UI.
 // Engine code (game/*) is pure: no React, DOM or network.
+import type { MutatorId } from "../content/mutators";
 import type { StickerId } from "../content/stickers.gen";
 import type { GoalBase, GoalId, GoalResult } from "./goals";
 
@@ -770,6 +771,7 @@ export interface RunState {
   runId: string;
   seed: string;
   daily: boolean;
+  mutator: MutatorId | null;
   meta: MetaSnapshot;
   phase: Phase;
   sem: number;

@@ -1,6 +1,15 @@
 /** Save validation and shelf derivation must stay independent of content bodies.
- * Keep these IDs in sync with EVENTS/NIGHT_TOPICS/ITEMS/GOALS; validate.test.ts enforces parity.
+ * Keep these IDs in sync with EVENTS/NIGHT_TOPICS/ITEMS/GOALS/MUTATORS; validate.test.ts enforces parity.
  */
+export const MUTATOR_IDS: Readonly<Record<string, true>> = {
+  rollcall: true,
+  subsidy: true,
+  fitness: true,
+  social: true,
+  rest: true,
+  library: true,
+  weekend: true,
+};
 export const GOAL_IDS: Readonly<Record<string, true>> = {
   no_skips: true,
   finals_score: true,

@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 
 import { ITEMS, ITEM_RULE_TEXT } from "@/content/items";
 import { MAJORS } from "@/content/majors";
+import { MUTATORS, MUTATOR_RULE_TEXT } from "@/content/mutators";
 import { NPCS } from "@/content/npcs";
 import { REGRETS } from "@/content/regrets";
 import { NPC_ART } from "@/content/scenes";
@@ -192,9 +193,10 @@ function Journal({ run }: { run: RunState }) {
 export function Shell({ children }: { children: ReactNode }) {
   const run = useGame((s) => s.run)!;
   const [drawer, setDrawer] = useState<"profile" | "journal" | null>(null);
+  const rule = run.mutator === null ? null : MUTATORS[run.mutator];
   return (
     <div className="play-shell">
-      <header className="shell-header">
+      <header className="shell-header flex-wrap">
         <Link to="/" className="text-xl font-bold tracking-tight">
           Re:LIFE
         </Link>
@@ -213,6 +215,18 @@ export function Shell({ children }: { children: ReactNode }) {
             日志
           </Button>
         </div>
+        {rule && (
+          <Tooltip content={MUTATOR_RULE_TEXT[rule.id]}>
+            <button
+              type="button"
+              aria-label={`${rule.name}，${MUTATOR_RULE_TEXT[rule.id]}`}
+              className="border-hairline bg-paper text-ink-2 focus-visible:outline-primary inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md border px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              <Sticker id={rule.sticker} size={22} />
+              {rule.name}
+            </button>
+          </Tooltip>
+        )}
       </header>
       <div className="shell-top-status">
         <div className="shell-top-attrs">

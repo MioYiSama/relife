@@ -30,6 +30,7 @@ function fixture(): RunState {
     runId: "finals-test",
     seed: "finals-test",
     daily: false,
+    mutator: null,
     meta: { runs: 0, lastRun: null, legacy: [], regretsResolved: 0 },
     phase: "finals",
     sem: 0,

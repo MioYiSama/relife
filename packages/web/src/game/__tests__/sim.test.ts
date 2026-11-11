@@ -1,11 +1,13 @@
 import { beforeAll, describe, expect, test } from "vite-plus/test";
 
 import { ENDINGS } from "../../content/endings";
-import { gpa } from "../balance";
+import { MUTATOR_IDS, type MutatorId } from "../../content/mutators";
+import { dailySeed } from "../../lib/date";
+import { BALANCE, gpa } from "../balance";
 import { playUntil, type Policy } from "../bot";
 import { newRun } from "../engine";
 import { regretDone } from "../regrets";
-import type { EndingId, MetaSnapshot } from "../types";
+import type { EndingId, MetaSnapshot, RunState } from "../types";
 
 const RUNS = 4000;
 // Measured before item purchases: commit 65a4593f4b26f9a6411a21cbf9b37300cbbce4c0,
@@ -36,6 +38,95 @@ interface Simulation {
 }
 
 const simulations = {} as Record<Policy, Simulation>;
+
+interface DailyRuleMetrics {
+  completed: number;
+  medianGpa: number;
+  failedRate: number;
+  breakdownRate: number;
+}
+
+function measureDailyRules(
+  initial: readonly RunState[],
+  policy: Policy,
+  mutator: MutatorId | null,
+): DailyRuleMetrics {
+  const gpas: number[] = [];
+  let failures = 0;
+  let breakdowns = 0;
+  for (const snapshot of initial) {
+    const run = structuredClone(snapshot);
+    run.mutator = mutator;
+    const ended = playUntil(run, policy, "ending");
+    if (ended.phase !== "ending" || !ended.dossier)
+      throw new Error(`Daily rule did not graduate: ${snapshot.seed}/${policy}/${mutator}`);
+    gpas.push(gpa(ended));
+    if ((ended.counters.failed ?? 0) > 0) failures++;
+    if ((ended.counters.breakdowns ?? 0) > 0) breakdowns++;
+  }
+  gpas.sort((a, b) => a - b);
+  const middle = Math.floor(gpas.length / 2);
+  return {
+    completed: gpas.length,
+    medianGpa: (gpas[middle - 1]! + gpas[middle]!) / 2,
+    failedRate: failures / initial.length,
+    breakdownRate: breakdowns / initial.length,
+  };
+}
+
+// The matched null cohorts are only 60 runs, shared by all 420 rule runs.
+const nullDaily = {} as Record<Policy, DailyRuleMetrics>;
+const dailyRules = {} as Record<MutatorId, Record<Policy, DailyRuleMetrics>>;
+
+describe.runIf(process.env.RELIFE_SIM === "1")("daily calendar paired simulations", () => {
+  beforeAll(() => {
+    const initial = Array.from({ length: BALANCE.mutatorSim.seeds }, (_, index) =>
+      newRun(dailySeed(new Date(Date.UTC(2026, 10, 9, 16) + index * 86400000)), META, {
+        daily: true,
+        aiEnabled: false,
+      }),
+    );
+    for (const policy of POLICIES) nullDaily[policy] = measureDailyRules(initial, policy, null);
+    for (const id of MUTATOR_IDS) {
+      dailyRules[id] = {} as Record<Policy, DailyRuleMetrics>;
+      for (const policy of POLICIES)
+        dailyRules[id][policy] = measureDailyRules(initial, policy, id);
+    }
+    console.table(
+      MUTATOR_IDS.flatMap((id) =>
+        POLICIES.map((policy) => ({
+          rule: id,
+          policy,
+          ...dailyRules[id][policy],
+          medianGpaDelta: dailyRules[id][policy].medianGpa - nullDaily[policy].medianGpa,
+          failureRateDelta: dailyRules[id][policy].failedRate - nullDaily[policy].failedRate,
+          breakdownRateDelta:
+            dailyRules[id][policy].breakdownRate - nullDaily[policy].breakdownRate,
+        })),
+      ),
+    );
+    console.table(POLICIES.map((policy) => ({ policy, rule: "null", ...nullDaily[policy] })));
+  }, 0);
+
+  for (const id of MUTATOR_IDS)
+    for (const policy of POLICIES) {
+      test(`${id}/${policy} completes within the matched balance bounds`, () => {
+        const rule = dailyRules[id][policy];
+        const baseline = nullDaily[policy];
+        expect(baseline.completed).toBe(BALANCE.mutatorSim.seeds);
+        expect(rule.completed).toBe(BALANCE.mutatorSim.seeds);
+        expect(Math.abs(rule.medianGpa - baseline.medianGpa)).toBeLessThanOrEqual(
+          BALANCE.mutatorSim.maxMedianGpaDelta,
+        );
+        expect(Math.abs(rule.failedRate - baseline.failedRate)).toBeLessThanOrEqual(
+          BALANCE.mutatorSim.maxFailureRateDelta,
+        );
+        expect(Math.abs(rule.breakdownRate - baseline.breakdownRate)).toBeLessThanOrEqual(
+          BALANCE.mutatorSim.maxBreakdownRateDelta,
+        );
+      });
+    }
+});
 
 describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulations", () => {
   beforeAll(() => {

@@ -1,6 +1,7 @@
 import { BASE_DECK } from "../content/cards";
 import nightTopics from "../content/events/nighttalk";
 import { MAJORS } from "../content/majors";
+import { mutatorFor } from "../content/mutators";
 import { NAMES } from "../content/names";
 import { NPCS, ROOMMATE_IDS } from "../content/npcs";
 import { TALENTS } from "../content/talents";
@@ -62,6 +63,7 @@ export function newRun(
     runId: opts.runId ?? seed,
     seed,
     daily: opts.daily,
+    mutator: opts.daily ? mutatorFor(seed) : null,
     meta: structuredClone(opts.daily ? NEUTRAL_META : meta),
     phase: "letter",
     sem: 0,

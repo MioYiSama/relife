@@ -1,3 +1,4 @@
+import { mutatorFor } from "@/content/mutators";
 import { createShopItems } from "@/game/shop";
 import type { RunState } from "@/game/types";
 import { validRun } from "@/game/validate";
@@ -53,6 +54,11 @@ function normalizeGoals(run: RunState): void {
   if (run.event?.rerollBase) normalizeGoals(run.event.rerollBase);
 }
 
+function normalizeMutator(run: RunState): void {
+  if (!Object.hasOwn(run, "mutator")) run.mutator = run.daily ? mutatorFor(run.seed) : null;
+  if (run.event?.rerollBase) normalizeMutator(run.event.rerollBase);
+}
+
 export function readRun(): RunState | null {
   const value = readStored(RUN_KEY);
   if (!value || typeof value !== "object" || !("v" in value) || value.v !== STORAGE_VERSION) {
@@ -74,6 +80,7 @@ export function readRun(): RunState | null {
   normalizePromise(run);
   normalizeItems(run);
   normalizeGoals(run);
+  normalizeMutator(run);
   return run;
 }
 

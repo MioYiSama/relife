@@ -2,7 +2,14 @@ import { describe, expect, test } from "vite-plus/test";
 
 import { EVENTS, ITEMS, NIGHT_TOPICS } from "@/content";
 import { DESK_BUILTIN } from "@/content/desk";
-import { EVENT_IDS, GOAL_IDS, ITEM_IDS, NIGHT_TOPIC_IDS } from "@/content/reference-ids";
+import { MUTATORS } from "@/content/mutators";
+import {
+  EVENT_IDS,
+  GOAL_IDS,
+  ITEM_IDS,
+  MUTATOR_IDS,
+  NIGHT_TOPIC_IDS,
+} from "@/content/reference-ids";
 
 import { playUntil } from "../bot";
 import { newRun } from "../engine";
@@ -14,6 +21,7 @@ import { sanitizeMeta, validRun } from "../validate";
 test("save-validation IDs match authored content without importing its bodies", () => {
   expect(Object.keys(EVENT_IDS).sort()).toEqual(EVENTS.map((event) => event.id).sort());
   expect(Object.keys(ITEM_IDS).sort()).toEqual(Object.keys(ITEMS).sort());
+  expect(Object.keys(MUTATOR_IDS).sort()).toEqual(Object.keys(MUTATORS).sort());
   expect(Object.keys(GOAL_IDS).sort()).toEqual(GOALS.map((goal) => goal.id).sort());
   expect(Object.keys(NIGHT_TOPIC_IDS).sort()).toEqual(NIGHT_TOPICS.map((topic) => topic.id).sort());
 });

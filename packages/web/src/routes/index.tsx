@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from "react";
 
 import { COMBOS } from "@/content/combos";
 import { ENDINGS } from "@/content/endings";
+import { MUTATORS, MUTATOR_RULE_TEXT, mutatorFor } from "@/content/mutators";
 import { KEY_ART } from "@/content/scenes";
 import { TITLES } from "@/content/titles";
 import type { EndingId, StickerId } from "@/game/types";
-import { dailySeed, shanghaiDate } from "@/lib/date";
+import { dailySeed } from "@/lib/date";
 import { api } from "@/lib/rpc";
 import type * as GameModule from "@/store/game";
 import { useMeta } from "@/store/meta";
@@ -18,6 +19,7 @@ import { Button } from "@/ui/primitives/Button";
 import { Drawer } from "@/ui/primitives/Drawer";
 import { Sticker } from "@/ui/primitives/Sticker";
 import { useHotkeys } from "@/ui/primitives/Text";
+import { Tooltip } from "@/ui/primitives/Tooltip";
 
 export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>): { seed?: string } => ({
@@ -96,12 +98,15 @@ function TitlePage() {
   const bounds = useRef<HTMLDivElement>(null);
   const [artLoaded, setArtLoaded] = useState(false);
   const meta = useMeta();
-  const dailyEnding = meta.dailyDone[shanghaiDate()];
+  const todaySeed = dailySeed();
+  const dailyRule = MUTATORS[mutatorFor(todaySeed)];
+  const dailyEnding = meta.dailyDone[todaySeed.slice(6)];
   const [dailyOpen, setDailyOpen] = useState(false);
   const [completedDaily, setCompletedDaily] = useState<{
     seed: string;
     endingId: EndingId;
   } | null>(null);
+  const drawerRule = completedDaily ? MUTATORS[mutatorFor(completedDaily.seed)] : dailyRule;
   const [dailyCounts, setDailyCounts] = useState<Distribution | null>(null);
   const [dailyError, setDailyError] = useState(false);
   const hasResumableRun = saved !== null && saved.phase !== "ending";
@@ -120,13 +125,12 @@ function TitlePage() {
     }
   };
   const openDaily = () => {
-    const seed = dailySeed();
-    const endingId = meta.dailyDone[seed.slice(6)];
+    const endingId = meta.dailyDone[todaySeed.slice(6)];
     if (!endingId) {
-      requestStart({ seed, daily: true });
+      requestStart({ seed: todaySeed, daily: true });
       return;
     }
-    setCompletedDaily({ seed, endingId });
+    setCompletedDaily({ seed: todaySeed, endingId });
     setDailyOpen(true);
     setDailyCounts(null);
     setDailyError(false);
@@ -182,14 +186,17 @@ function TitlePage() {
             >
               {seed ? "同款开局" : "入学"}
             </Button>
-            <div className={`grid gap-2 ${saved ? "grid-cols-3" : "grid-cols-2"}`}>
-              <Button
-                className="px-2 text-sm"
-                aria-label={dailyEnding ? "查看今日去向分布" : "今日新生"}
-                onClick={openDaily}
-              >
-                {dailyEnding ? <Sticker id={ENDINGS[dailyEnding].sticker} size={28} /> : "今日新生"}
-              </Button>
+            <div className={`grid gap-2 ${saved ? "grid-cols-2" : "grid-cols-1"}`}>
+              <Tooltip content={MUTATOR_RULE_TEXT[dailyRule.id]}>
+                <Button
+                  className="col-span-full gap-2 px-3 text-sm"
+                  aria-label={`${dailyEnding ? "查看今日去向分布" : "今日新生"}：${dailyRule.name}`}
+                  onClick={openDaily}
+                >
+                  <Sticker id={dailyRule.sticker} size={24} />
+                  今日新生 · {dailyRule.name}
+                </Button>
+              </Tooltip>
               {saved && (
                 <Button className="px-2 text-sm" onClick={resume}>
                   继续
@@ -230,6 +237,16 @@ function TitlePage() {
         }}
       />
       <Drawer open={dailyOpen} onOpenChange={setDailyOpen} title="今日新生">
+        <Tooltip content={MUTATOR_RULE_TEXT[drawerRule.id]}>
+          <button
+            type="button"
+            aria-label={`${drawerRule.name}，${MUTATOR_RULE_TEXT[drawerRule.id]}`}
+            className="border-hairline bg-paper focus-visible:outline-primary mb-4 inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            <Sticker id={drawerRule.sticker} size={24} />
+            {drawerRule.name}
+          </button>
+        </Tooltip>
         {completedDaily && (
           <div className="bg-paper mb-6 flex items-center gap-4 rounded-lg p-5">
             <Sticker id={ENDINGS[completedDaily.endingId].sticker} size={56} />

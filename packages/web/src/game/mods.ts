@@ -1,10 +1,12 @@
 import { ITEMS } from "../content/items";
+import { MUTATORS } from "../content/mutators";
 import { TALENTS } from "../content/talents";
 import type { Mod, RunState } from "./types";
 export function mods(s: RunState): Mod[] {
   return [
     ...s.talents.flatMap((id) => TALENTS[id].mods),
     ...s.items.flatMap((id) => ITEMS[id].mods),
+    ...(s.mutator === null ? [] : MUTATORS[s.mutator].mods),
   ];
 }
 export function hasMod(s: RunState, k: Mod["k"]): boolean {

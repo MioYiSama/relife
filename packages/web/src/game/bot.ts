@@ -8,7 +8,7 @@ import { TALENTS } from "../content/talents";
 import { BALANCE, SLOTS, clamp } from "./balance";
 import { available, shopOffer } from "./breaks";
 import { matches } from "./cond";
-import { choiceViews, newRun, placeTargets, reduce } from "./engine";
+import { cardPreview, choiceViews, newRun, placeTargets, reduce } from "./engine";
 import { checkProbability } from "./events";
 import { goalOffer } from "./goals";
 import { sfc32, xmur3 } from "./rng";
@@ -16,6 +16,8 @@ import type {
   Action,
   CardId,
   ChoiceDef,
+  Delta,
+  DeltaKey,
   Dossier,
   Effect,
   MetaSnapshot,
@@ -107,9 +109,23 @@ function choiceValue(
   );
 }
 
-function cardRank(state: RunState, id: CardId, policy: Exclude<Policy, "random">): Rank {
+function deltaValue(deltas: readonly Delta[], key: DeltaKey): number {
+  return deltas.reduce(
+    (sum, delta) => sum + ("key" in delta && delta.key === key ? delta.value : 0),
+    0,
+  );
+}
+
+function cardRank(
+  state: RunState,
+  id: CardId,
+  policy: Exclude<Policy, "random">,
+  preview?: readonly Delta[],
+): Rank {
   const card = CARDS[id];
-  const relief = -effectValue(state, card.effects, stress);
+  const relief = -(preview
+    ? deltaValue(preview, "stress")
+    : effectValue(state, card.effects, stress));
   if (policy === "slacker")
     return [
       Number(card.tags.some((tag) => tag === "rest" || tag === "game" || tag === "fun")),
@@ -117,8 +133,8 @@ function cardRank(state: RunState, id: CardId, policy: Exclude<Policy, "random">
     ];
   return [
     Number(card.tags.includes("study") || card.tags.includes("track")),
-    effectValue(state, card.effects, progress),
-    effectValue(state, card.effects, knowledge),
+    preview ? deltaValue(preview, "track") : effectValue(state, card.effects, progress),
+    preview ? deltaValue(preview, "xueshi") : effectValue(state, card.effects, knowledge),
     relief,
   ];
 }
@@ -183,13 +199,25 @@ function planAction(state: RunState, policy: Policy, random: Random): Action {
       actions.push({ t: "redraw" });
     return pick(actions, random);
   }
+  // Preview each placement once. Null-rule runs retain their exact raw-effect path.
+  const previews =
+    state.mutator === null
+      ? null
+      : new Map(
+          placements.map(
+            (action) =>
+              [action, cardPreview(state, state.hand[action.hand]!, action.slot)] as const,
+          ),
+        );
   const eligible =
     policy === "slacker"
       ? placements.filter((action) => {
           const card = CARDS[state.hand[action.hand]!];
           return (
             card.tags.some((tag) => tag === "rest" || tag === "game" || tag === "fun") ||
-            effectValue(state, card.effects, stress) <= 0
+            (previews
+              ? deltaValue(previews.get(action)!, "stress")
+              : effectValue(state, card.effects, stress)) <= 0
           );
         })
       : placements;
@@ -204,7 +232,7 @@ function planAction(state: RunState, policy: Policy, random: Random): Action {
     (action) => {
       const card = CARDS[state.hand[action.hand]!];
       return [
-        ...cardRank(state, card.id, policy),
+        ...cardRank(state, card.id, policy, previews?.get(action)),
         Number(card.fit?.includes(action.slot)),
         Number(action.slot !== "night"),
       ];

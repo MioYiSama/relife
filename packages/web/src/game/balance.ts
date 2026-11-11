@@ -2,6 +2,14 @@ import type { AttrId, SlotId } from "./types";
 export const ATTRS: AttrId[] = ["xueshi", "renyuan", "tipo", "linggan", "yueli"];
 export const SLOTS: SlotId[] = ["zao8", "am", "pm", "eve", "night", "weekend"];
 export const BALANCE = {
+  // Slot shifts also affect every awake class across eight semesters.
+  mutators: { slotShift: 0.1, tagAttr: 1, tagStress: 1, workMul: 1.1 },
+  mutatorSim: {
+    seeds: 20,
+    maxMedianGpaDelta: 0.45,
+    maxFailureRateDelta: 0.25,
+    maxBreakdownRateDelta: 0.25,
+  },
   goals: {
     firstSem: 1,
     lastSem: 6,

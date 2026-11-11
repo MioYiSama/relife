@@ -6,7 +6,13 @@ import { deskText } from "@/content/desk";
 import { ENDINGS } from "@/content/endings";
 import { MAJORS } from "@/content/majors";
 import { NPCS } from "@/content/npcs";
-import { EVENT_IDS, GOAL_IDS, ITEM_IDS, NIGHT_TOPIC_IDS } from "@/content/reference-ids";
+import {
+  EVENT_IDS,
+  GOAL_IDS,
+  ITEM_IDS,
+  MUTATOR_IDS,
+  NIGHT_TOPIC_IDS,
+} from "@/content/reference-ids";
 import { REGRETS } from "@/content/regrets";
 import { SCENES } from "@/content/scenes";
 import { STRATEGIES } from "@/content/strategies";
@@ -170,6 +176,7 @@ export function validRun(state: RunState): boolean {
   if (!record(value)) return false;
   return (
     own(MAJORS, value.majorId) &&
+    optional(value.mutator, (id) => nullable(id, (id) => own(MUTATOR_IDS, id))) &&
     array(value.majorOptions, (id) => own(MAJORS, id)) &&
     own(MAJORS, value.adjustMajor) &&
     array(value.talents, (id) => own(TALENTS, id)) &&
