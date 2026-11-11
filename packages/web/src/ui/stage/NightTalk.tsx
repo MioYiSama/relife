@@ -16,6 +16,9 @@ import { TypingDots } from "./PingCard";
 
 import "./narrative.css";
 
+// Chat route allows 12 seconds upstream, plus 3 seconds for transport and gateway overhead.
+const CHAT_TIMEOUT_MS = 15_000;
+
 // Wire shapes from server/routes/ai.ts; shared.ts only exports Brief.
 type ChatHistory = { role: "user" | "npc"; text: string }[];
 interface Verdict {
@@ -41,6 +44,8 @@ function NightConversation({ run, topic }: { run: RunState; topic: NightTopic })
   const inFlight = useRef(false);
   const completed = useRef(false);
   const mounted = useRef(true);
+  const activeController = useRef<AbortController | null>(null);
+  const activeTimer = useRef<number | null>(null);
   const transcript = useRef<HTMLDivElement>(null);
   const fallback = mode === "fallback" || !allowed;
   const waiting = busy && !fallback && !verdict;
@@ -49,6 +54,10 @@ function NightConversation({ run, topic }: { run: RunState; topic: NightTopic })
     mounted.current = true;
     return () => {
       mounted.current = false;
+      if (activeTimer.current !== null) window.clearTimeout(activeTimer.current);
+      activeController.current?.abort();
+      activeTimer.current = null;
+      activeController.current = null;
     };
   }, []);
   useEffect(() => {
@@ -94,16 +103,23 @@ function NightConversation({ run, topic }: { run: RunState; topic: NightTopic })
     setMessage("");
     const next: ChatHistory = [...history, { role: "user", text }];
     setHistory(next);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
+    activeController.current = controller;
+    activeTimer.current = timer;
     try {
-      const result = await api.client.ai.chat({
-        clientId,
-        runId: run.runId,
-        npcId: npc,
-        brief: brief(run),
-        history: [{ role: "npc", text: opener.slice(0, 80) }, ...history],
-        message: text,
-        last: rounds === 2,
-      });
+      const result = await api.client.ai.chat(
+        {
+          clientId,
+          runId: run.runId,
+          npcId: npc,
+          brief: brief(run),
+          history: [{ role: "npc", text: opener.slice(0, 80) }, ...history],
+          message: text,
+          last: rounds === 2,
+        },
+        { signal: controller.signal },
+      );
       if (!mounted.current || completed.current) return;
       if (!useMeta.getState().settings.ai || !result.ok || (rounds === 2 && !result.verdict)) {
         setMode("fallback");
@@ -118,6 +134,11 @@ function NightConversation({ run, topic }: { run: RunState; topic: NightTopic })
     } catch {
       if (mounted.current && !completed.current) setMode("fallback");
     } finally {
+      window.clearTimeout(timer);
+      if (activeController.current === controller) {
+        activeController.current = null;
+        activeTimer.current = null;
+      }
       inFlight.current = false;
       if (mounted.current) setBusy(false);
     }
