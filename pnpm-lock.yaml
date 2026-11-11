@@ -210,15 +210,9 @@ catalogs:
     '@orpc/server':
       specifier: 2.0.0-beta.50
       version: 2.0.0-beta.50
-    '@orpc/tanstack-query':
-      specifier: 2.0.0-beta.50
-      version: 2.0.0-beta.50
     '@tailwindcss/vite':
       specifier: ^4.3.5
       version: 4.3.5
-    '@tanstack/react-query':
-      specifier: ^5.107.1
-      version: 5.107.1
     '@tanstack/react-router':
       specifier: ^1.170.46
       version: 1.170.46
@@ -318,15 +312,9 @@ importers:
       '@orpc/client':
         specifier: 'catalog:'
         version: 2.0.0-beta.50
-      '@orpc/tanstack-query':
-        specifier: 'catalog:'
-        version: 2.0.0-beta.50(@tanstack/query-core@5.107.1)
       '@relife/server':
         specifier: workspace:*
         version: link:../server
-      '@tanstack/react-query':
-        specifier: 'catalog:'
-        version: 5.107.1(@types/react@19.3.0)(react@19.3.1)
       '@tanstack/react-router':
         specifier: 'catalog:'
         version: 1.170.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -723,37 +711,11 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@openapi-spec/downgrader@0.8.0':
-    resolution: {integrity: sha512-QPVfSwd1LkhWrstgJbloRzoaiwyVMw6VwcCyV+ObxFBf8L3MDuPR3vvS0lfcn7r6cYrxsW9PDUh4bD6E9UFHhQ==}
-
-  '@openapi-spec/router@0.8.0':
-    resolution: {integrity: sha512-sNWnn2Nfu44Jym2nUCfRb4o/kUaoJvW/hQa2i/aPzxt7a3H2Uyy/U0GSOaKy2WFfvCWIiBYDTuqZc0i9TcdIOA==}
-
-  '@openapi-spec/types@0.8.0':
-    resolution: {integrity: sha512-MJGUd1VdG/Ty60uYObP20rnFwrObQOJIGKfBjvSKAgDzTmbKT0gzJabCupwuDu47LbphZWaFtGmZHFYv7B4huQ==}
-
   '@orpc/client@2.0.0-beta.50':
     resolution: {integrity: sha512-RGn2PMJeEahpFw9pakNxVsm2FIo4A4eu/99weL2u3poTFYp128H4OuL86e1Dh0ThU9QKpqCWtItgjwvRvQZY7Q==}
 
   '@orpc/contract@2.0.0-beta.50':
     resolution: {integrity: sha512-LizE0mabmcTUm849dC306xUoGeiWwXN+OA4njptAddcPLph0o1sUPPAXlXzK7Dw9r7S9CzGlI/kqt2AsND6dxg==}
-
-  '@orpc/json-schema@2.0.0-beta.50':
-    resolution: {integrity: sha512-mtx2rWiJJ7q+fWxReTSAaved2UpaG8d/QeWOL/onXvfYmTqtvwIt183PLcz6eV4AuExq4tvboWrgf4A8a/IcYA==}
-
-  '@orpc/openapi@2.0.0-beta.50':
-    resolution: {integrity: sha512-H9v1O5YEkHVqweCeaRV7h9VBoA3IPmlFedGtcekWY0vqn8DWQPpZ8xcvRwXNef+EEecZp4WQ0wAdgg1jNMqnxQ==}
-    peerDependencies:
-      '@scalar/api-reference': '>=1.57.2'
-      '@types/swagger-ui': '>=5.32.0'
-      swagger-ui: '>=5.32.6'
-    peerDependenciesMeta:
-      '@scalar/api-reference':
-        optional: true
-      '@types/swagger-ui':
-        optional: true
-      swagger-ui:
-        optional: true
 
   '@orpc/server@2.0.0-beta.50':
     resolution: {integrity: sha512-yvDpnfcYI+4gofej3QXJKrYH7LXOdkNc0YMft+Y+3gC3R36FE9MF2HYLulEQ6R2CPY9aM5PG6khwKYCmz+ij0w==}
@@ -768,11 +730,6 @@ packages:
 
   '@orpc/shared@2.0.0-beta.50':
     resolution: {integrity: sha512-zgn4/pijNdQDiQ6FsFhTYV9MwpPmMoRyFl9mMOtkjRnkceHdMQ/hLKMkX5t5etVD6e37k7cHdAaETM6UI6WMNw==}
-
-  '@orpc/tanstack-query@2.0.0-beta.50':
-    resolution: {integrity: sha512-tF53Nz1y8veXRbUwGDf9H14XuYyQoaIA4OfrZUH6wlUqC/2fKljnlvP45+AsLcIuZndXWUDh6ecqKj8fRjGfxQ==}
-    peerDependencies:
-      '@tanstack/query-core': '>=5.105.0'
 
   '@oxc-project/runtime@0.157.0':
     resolution: {integrity: sha512-srnUknwVoji5JdmU664pA4XyjBJXmgxP8rWlnZhFovzw6XQxaICGWAuScZdlLmIHI+ZRc7WgeiC2CURF4tAszQ==}
@@ -1312,18 +1269,6 @@ packages:
   '@tanstack/history@1.162.5':
     resolution: {integrity: sha512-w1+YvwmTkwt5n8yUqEH3IWZ9DsmorCZW/EQ3KYHnqEgIkOZpH54NvW6/Epq3Dzb8H0ifIeYX8PExvrNLIH5FIA==}
     engines: {node: '>=20.19'}
-
-  '@tanstack/query-core@5.107.1':
-    resolution: {integrity: sha512-PSyAik11oQBEVOiVy5hjZWHmoUqOXqK1WYy4v55mcxozEfKaQgpUMsgnXhWjuESzSht8JfzqMS1m6M/9CpNgvg==}
-
-  '@tanstack/react-query@5.107.1':
-    resolution: {integrity: sha512-udCOOLp3ZAheUrIHLCe+ZZge6nr2ZUrGMSWcCuXsjY1Bf2JeeE09oxst97PILiCY6N8xo/7bIo3Hvz13zh06FA==}
-    peerDependencies:
-      '@types/react': ^18 || ^19
-      react: ^18 || ^19
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
 
   '@tanstack/react-router@1.170.46':
     resolution: {integrity: sha512-ez1iNIhsPjGlaDHg3BXWs67EWVIYzB2tbopEHYDESdkO7owgkGb5de52+5Kv2v1fxdkggcNzo35bdk4arTVGQw==}
@@ -2714,14 +2659,6 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@openapi-spec/downgrader@0.8.0':
-    dependencies:
-      '@openapi-spec/types': 0.8.0
-
-  '@openapi-spec/router@0.8.0': {}
-
-  '@openapi-spec/types@0.8.0': {}
-
   '@orpc/client@2.0.0-beta.50':
     dependencies:
       '@orpc/shared': 2.0.0-beta.50
@@ -2734,34 +2671,6 @@ snapshots:
       '@orpc/client': 2.0.0-beta.50
       '@orpc/shared': 2.0.0-beta.50
       '@standard-schema/spec': 1.1.0
-
-  '@orpc/json-schema@2.0.0-beta.50':
-    dependencies:
-      '@openapi-spec/types': 0.8.0
-      '@orpc/client': 2.0.0-beta.50
-      '@orpc/contract': 2.0.0-beta.50
-      '@orpc/server': 2.0.0-beta.50
-      '@orpc/shared': 2.0.0-beta.50
-      '@standard-schema/spec': 1.1.0
-    transitivePeerDependencies:
-      - crossws
-      - fastify
-
-  '@orpc/openapi@2.0.0-beta.50':
-    dependencies:
-      '@openapi-spec/downgrader': 0.8.0
-      '@openapi-spec/router': 0.8.0
-      '@openapi-spec/types': 0.8.0
-      '@orpc/client': 2.0.0-beta.50
-      '@orpc/contract': 2.0.0-beta.50
-      '@orpc/json-schema': 2.0.0-beta.50
-      '@orpc/server': 2.0.0-beta.50
-      '@orpc/shared': 2.0.0-beta.50
-      '@standard-server/core': 0.16.0
-      '@standard-server/fetch': 0.16.0
-    transitivePeerDependencies:
-      - crossws
-      - fastify
 
   '@orpc/server@2.0.0-beta.50':
     dependencies:
@@ -2780,20 +2689,6 @@ snapshots:
     dependencies:
       '@standard-server/shared': 0.16.0
       type-fest: 5.10.0
-
-  '@orpc/tanstack-query@2.0.0-beta.50(@tanstack/query-core@5.107.1)':
-    dependencies:
-      '@orpc/client': 2.0.0-beta.50
-      '@orpc/contract': 2.0.0-beta.50
-      '@orpc/openapi': 2.0.0-beta.50
-      '@orpc/shared': 2.0.0-beta.50
-      '@tanstack/query-core': 5.107.1
-    transitivePeerDependencies:
-      - '@scalar/api-reference'
-      - '@types/swagger-ui'
-      - crossws
-      - fastify
-      - swagger-ui
 
   '@oxc-project/runtime@0.157.0': {}
 
@@ -3099,15 +2994,6 @@ snapshots:
       vite: '@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.2)(jiti@2.7.0)(typescript@7.1.0-beta)'
 
   '@tanstack/history@1.162.5': {}
-
-  '@tanstack/query-core@5.107.1': {}
-
-  '@tanstack/react-query@5.107.1(@types/react@19.3.0)(react@19.3.1)':
-    dependencies:
-      '@tanstack/query-core': 5.107.1
-      react: 19.3.1
-    optionalDependencies:
-      '@types/react': 19.3.0
 
   '@tanstack/react-router@1.170.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:

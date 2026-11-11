@@ -1,24 +1,25 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Outlet, createRootRouteWithContext } from "@tanstack/react-router";
 import { MotionConfig } from "motion/react";
 import { useEffect } from "react";
 
 import type { RpcContext } from "@/lib/rpc";
 import { initSfx } from "@/lib/sfx";
+import { flushStats } from "@/lib/stats";
 
 export const Route = createRootRouteWithContext<RpcContext>()({
   component: Root,
 });
 
-const queryClient = new QueryClient();
-
 function Root() {
   useEffect(initSfx, []);
+  useEffect(() => {
+    void flushStats().catch(() => {
+      /* Startup remains usable without statistics. */
+    });
+  }, []);
   return (
     <MotionConfig reducedMotion="user">
-      <QueryClientProvider client={queryClient}>
-        <Outlet />
-      </QueryClientProvider>
+      <Outlet />
     </MotionConfig>
   );
 }

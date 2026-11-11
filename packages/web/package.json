@@ -7,6 +7,7 @@
     "dev": "vp dev",
     "build": "vp build",
     "test": "vp test run",
+    "test:sim": "RELIFE_SIM=1 vp test run src/game/__tests__/sim.test.ts",
     "stickers": "node scripts/stickers.ts",
     "art": "node scripts/art.ts"
   },
@@ -14,9 +15,7 @@
     "@base-ui/react": "catalog:",
     "@fontsource-variable/inter": "catalog:",
     "@orpc/client": "catalog:",
-    "@orpc/tanstack-query": "catalog:",
     "@relife/server": "workspace:*",
-    "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
     "modern-screenshot": "catalog:",
     "motion": "catalog:",
