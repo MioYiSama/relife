@@ -1,3 +1,4 @@
+import { createShopItems } from "@/game/shop";
 import type { RunState } from "@/game/types";
 import { validRun } from "@/game/validate";
 
@@ -32,6 +33,12 @@ export function removeStored(key: string): void {
   }
 }
 
+function normalizeItems(run: RunState): void {
+  run.items ??= [];
+  if (run.breakState) run.breakState.shopItems ??= createShopItems(run);
+  if (run.event?.rerollBase) normalizeItems(run.event.rerollBase);
+}
+
 function normalizePromise(run: RunState): void {
   run.promise ??= null;
   run.flags.promise_active = run.promise !== null;
@@ -57,6 +64,7 @@ export function readRun(): RunState | null {
     return null;
   }
   normalizePromise(run);
+  normalizeItems(run);
   return run;
 }
 

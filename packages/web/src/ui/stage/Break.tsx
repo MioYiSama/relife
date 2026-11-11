@@ -2,9 +2,11 @@ import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 
 import { BREAKS } from "@/content/breaks";
+import { ITEMS, ITEM_RULE_TEXT } from "@/content/items";
+import { available, shopOffer } from "@/game/breaks";
 import type { BreakId, StickerId } from "@/game/types";
 import { useGame } from "@/store/game";
-import { Button, EffectChips, Sticker, useHotkeys } from "@/ui/primitives";
+import { Button, EffectChips, Sticker, Tooltip, useHotkeys } from "@/ui/primitives";
 
 const travelPicks: {
   sub: "mountain" | "sea" | "city";
@@ -25,15 +27,23 @@ export function Break() {
   const result = state.result;
   const reduced = useReducedMotion();
   const [travel, setTravel] = useState(false);
-  const pick = (id: BreakId) =>
-    id === "travel" ? setTravel(true) : dispatch({ t: "pickBreak", id });
+  const offer = shopOffer(run);
+  const travelAvailable = available(run, "travel");
+  const primaryOption = state.options.find((id) => available(run, id));
+  const pick = (id: BreakId) => {
+    if (result || !available(run, id)) return;
+    if (id === "travel") setTravel(true);
+    else dispatch({ t: "pickBreak", id });
+  };
+  const pickTravel = (sub: (typeof travelPicks)[number]["sub"]) => {
+    if (!result && available(run, "travel")) dispatch({ t: "pickBreak", id: "travel", sub });
+  };
   useHotkeys(
     Object.fromEntries(
       (travel ? travelPicks : state.options).map((item, i) => [
         String(i + 1),
         () => {
-          if (travel && typeof item === "object")
-            dispatch({ t: "pickBreak", id: "travel", sub: item.sub });
+          if (travel && typeof item === "object") pickTravel(item.sub);
           else if (typeof item === "string") pick(item);
         },
       ]),
@@ -48,6 +58,37 @@ export function Break() {
         </h1>
         <Sticker id={state.winter ? "snowflake" : "sun"} size={48} />
       </div>
+      {!result && offer.length > 0 && (
+        <fieldset aria-label="宿舍用品" className="mb-8 flex flex-wrap gap-3">
+          {offer.map((id) => {
+            const item = ITEMS[id];
+            const owned = run.items.includes(id);
+            const unaffordable = run.money < item.price;
+            const status = owned ? "已买" : unaffordable ? "余额不足" : "";
+            return (
+              <Tooltip key={id} content={ITEM_RULE_TEXT[id]}>
+                <Button
+                  aria-label={`${item.name}，${item.price}元${status ? `，${status}` : ""}。${ITEM_RULE_TEXT[id]}`}
+                  aria-disabled={owned || unaffordable}
+                  className="min-w-0 flex-1 basis-36 flex-col px-3 py-4 aria-disabled:cursor-not-allowed aria-disabled:hover:translate-y-0 aria-disabled:active:transform-none"
+                  onClick={() => {
+                    if (!owned && !unaffordable) dispatch({ t: "buyItem", id });
+                  }}
+                >
+                  <Sticker id={item.sticker} size={52} />
+                  <span className="text-sm font-semibold">{item.name}</span>
+                  <span className="flex flex-wrap items-center justify-center gap-1.5 text-xs">
+                    <span className="bg-paper rounded-full px-2 py-0.5 tabular-nums">
+                      ¥{item.price}
+                    </span>
+                    {status && <span>{status}</span>}
+                  </span>
+                </Button>
+              </Tooltip>
+            );
+          })}
+        </fieldset>
+      )}
       <motion.div
         key={result ? "result" : travel ? "travel" : "choices"}
         initial={reduced ? { opacity: 0 } : { rotateY: -90, opacity: 0 }}
@@ -78,9 +119,10 @@ export function Break() {
               ? travelPicks.map((item, index) => (
                   <Button
                     key={item.sub}
-                    data-primary={index === 0 || undefined}
+                    data-primary={(index === 0 && travelAvailable) || undefined}
+                    disabled={!travelAvailable}
                     className="min-h-36 justify-between overflow-hidden p-0 text-left"
-                    onClick={() => dispatch({ t: "pickBreak", id: "travel", sub: item.sub })}
+                    onClick={() => pickTravel(item.sub)}
                   >
                     <span
                       className="flex h-36 w-2/5 items-center justify-center"
@@ -88,14 +130,20 @@ export function Break() {
                     >
                       <Sticker id={item.sticker} size={64} />
                     </span>
-                    <span className="flex-1 px-6 text-2xl font-bold">{item.name}</span>
+                    <span className="flex-1 px-6 text-2xl font-bold">
+                      {item.name}
+                      {!travelAvailable && (
+                        <span className="mt-1 block text-sm font-normal">余额不足</span>
+                      )}
+                    </span>
                     <span className="text-ink-4 mr-5 text-xs">{index + 1}</span>
                   </Button>
                 ))
               : state.options.map((id, index) => (
                   <Button
                     key={id}
-                    data-primary={index === 0 || undefined}
+                    data-primary={id === primaryOption || undefined}
+                    disabled={!available(run, id)}
                     className="shadow-soft min-h-36 justify-between overflow-hidden p-0 text-left"
                     onClick={() => pick(id)}
                   >
@@ -105,14 +153,23 @@ export function Break() {
                     >
                       <Sticker id={BREAKS[id].sticker} size={64} />
                     </span>
-                    <span className="flex-1 px-5 text-xl font-bold">{BREAKS[id].name}</span>
+                    <span className="flex-1 px-5 text-xl font-bold">
+                      {BREAKS[id].name}
+                      {!available(run, id) && (
+                        <span className="mt-1 block text-sm font-normal">余额不足</span>
+                      )}
+                    </span>
                     <span className="border-hairline text-ink-4 mr-5 flex h-12 w-10 items-center justify-center border-2 border-dashed text-xs">
                       {index + 1}
                     </span>
                   </Button>
                 ))}
             {travel && (
-              <Button className="justify-self-start" onClick={() => setTravel(false)}>
+              <Button
+                data-primary={!travelAvailable || undefined}
+                className="justify-self-start"
+                onClick={() => setTravel(false)}
+              >
                 返回
               </Button>
             )}

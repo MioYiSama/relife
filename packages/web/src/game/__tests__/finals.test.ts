@@ -42,6 +42,7 @@ function fixture(): RunState {
     majorId: "cs",
     family: "normal",
     talents: [],
+    items: [],
     attrs: {
       xueshi: BALANCE.finals.expected + MAJORS.cs.difficulty,
       renyuan: 20,

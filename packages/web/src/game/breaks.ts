@@ -1,15 +1,19 @@
 import { BREAKS } from "@/content/breaks";
+import { ITEMS } from "@/content/items";
 
 import { BALANCE } from "./balance";
 import { matches } from "./cond";
 import { applyEffects } from "./effects";
 import { mods } from "./mods";
 import { shuffle, weighted } from "./rng";
-import type { BreakId, Effect, RunState } from "./types";
+import { createShopItems } from "./shop";
+import type { BreakId, Effect, ItemId, RunState } from "./types";
+
+export { createShopItems } from "./shop";
 
 type Destination = "mountain" | "sea" | "city";
 
-function available(state: RunState, id: BreakId): boolean {
+export function available(state: RunState, id: BreakId): boolean {
   const option = BREAKS[id];
   return matches(state, option.when) && (option.cost === undefined || state.money >= option.cost);
 }
@@ -25,8 +29,33 @@ export function prepareBreak(state: RunState): void {
     options.push(id);
     pool.splice(pool.indexOf(id), 1);
   }
-  state.breakState = { options: shuffle(state, "misc", options), winter: state.sem % 2 === 0 };
+  state.breakState = {
+    options: shuffle(state, "misc", options),
+    winter: state.sem % 2 === 0,
+    shopItems: createShopItems(state),
+  };
   state.phase = "break";
+}
+
+export function shopOffer(state: RunState): ItemId[] {
+  return [...(state.breakState?.shopItems ?? [])];
+}
+
+export function buyItem(state: RunState, id: ItemId): boolean {
+  const current = state.breakState;
+  if (
+    state.phase !== "break" ||
+    !current ||
+    current.result ||
+    !Object.hasOwn(ITEMS, id) ||
+    !current.shopItems.includes(id) ||
+    state.items.includes(id) ||
+    state.money < ITEMS[id].price
+  )
+    return false;
+  applyEffects(state, [{ money: -ITEMS[id].price }]);
+  state.items.push(id);
+  return true;
 }
 
 export function takeBreak(state: RunState, id: BreakId, sub?: Destination): boolean {

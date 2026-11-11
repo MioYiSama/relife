@@ -2,6 +2,23 @@ import type { AttrId, SlotId } from "./types";
 export const ATTRS: AttrId[] = ["xueshi", "renyuan", "tipo", "linggan", "yueli"];
 export const SLOTS: SlotId[] = ["zao8", "am", "pm", "eve", "night", "weekend"];
 export const BALANCE = {
+  items: {
+    prices: { cheap: 2500, standard: 20000, premium: 30000 },
+    offerCount: 3,
+    botReserve: 3000,
+    randomBuyChance: 0.5,
+    effects: {
+      focusKnowledge: 1,
+      eveningGain: 1,
+      studyMultiplier: 1.05,
+      finalsAdd: 1,
+      trackGain: 1,
+      redrawAdd: 1,
+      stressMultiplier: 0.9,
+      restStress: -1,
+      gameStress: -1,
+    },
+  },
   content: {
     investmentCost: 20000,
     bodyMin: 60,

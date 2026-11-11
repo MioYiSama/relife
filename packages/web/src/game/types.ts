@@ -439,6 +439,26 @@ export interface MajorDef {
   cards: [CardId, CardId];
 }
 
+export type ItemId =
+  | "focus_headphones"
+  | "desk_lamp"
+  | "used_textbooks"
+  | "exam_notes"
+  | "project_keyboard"
+  | "planner"
+  | "ergonomic_chair"
+  | "thermos"
+  | "bed_curtain"
+  | "gamepad";
+
+export interface ItemDef {
+  id: ItemId;
+  name: string;
+  sticker: StickerId;
+  price: number;
+  mods: Mod[];
+}
+
 export interface TalentDef {
   id: TalentId;
   name: string;
@@ -680,6 +700,7 @@ export interface FinalsState {
 
 export interface BreakState {
   options: BreakId[];
+  shopItems: ItemId[];
   winter: boolean;
   result?: { id: BreakId; sub?: "mountain" | "sea" | "city"; deltas: Delta[]; text: string };
 }
@@ -760,6 +781,7 @@ export interface RunState {
   majorId: MajorId;
   family: FamilyId;
   talents: TalentId[];
+  items: ItemId[];
   attrs: Record<AttrId, number>;
   stress: number;
   money: number;
@@ -866,6 +888,7 @@ export type Action =
   | { t: "ack" }
   | { t: "finalsStrategy"; id: StrategyId }
   | { t: "pickBreak"; id: BreakId; sub?: "mountain" | "sea" | "city" }
+  | { t: "buyItem"; id: ItemId }
   | { t: "aiContent"; sem: number; scene?: EventDef; ping?: EventDef }
   | { t: "nightTalkResult"; npc: NpcId; affinity: number; stress: number; line: string }
   | { t: "deskLoaded"; items: DeskMessage[] }

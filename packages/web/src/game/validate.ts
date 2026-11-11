@@ -6,7 +6,7 @@ import { deskText } from "@/content/desk";
 import { ENDINGS } from "@/content/endings";
 import { MAJORS } from "@/content/majors";
 import { NPCS } from "@/content/npcs";
-import { EVENT_IDS, NIGHT_TOPIC_IDS } from "@/content/reference-ids";
+import { EVENT_IDS, ITEM_IDS, NIGHT_TOPIC_IDS } from "@/content/reference-ids";
 import { REGRETS } from "@/content/regrets";
 import { SCENES } from "@/content/scenes";
 import { STRATEGIES } from "@/content/strategies";
@@ -173,6 +173,7 @@ export function validRun(state: RunState): boolean {
     array(value.majorOptions, (id) => own(MAJORS, id)) &&
     own(MAJORS, value.adjustMajor) &&
     array(value.talents, (id) => own(TALENTS, id)) &&
+    optional(value.items, (items) => array(items, (id) => own(ITEM_IDS, id))) &&
     array(value.talentOptions, (id) => own(TALENTS, id)) &&
     own(BALANCE.economy.allowance, value.family) &&
     nullable(value.track, track) &&
@@ -247,6 +248,7 @@ export function validRun(state: RunState): boolean {
       (state) =>
         record(state) &&
         array(state.options, (id) => own(BREAKS, id)) &&
+        optional(state.shopItems, (items) => array(items, (id) => own(ITEM_IDS, id))) &&
         optional(
           state.result,
           (result) => record(result) && own(BREAKS, result.id) && array(result.deltas, delta),

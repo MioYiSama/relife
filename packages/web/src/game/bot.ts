@@ -2,9 +2,11 @@ import { BREAKS } from "../content/breaks";
 import { CARDS } from "../content/cards";
 import { CLUBS } from "../content/clubs";
 import nightTopics from "../content/events/nighttalk";
+import { ITEMS } from "../content/items";
 import { MAJORS } from "../content/majors";
 import { TALENTS } from "../content/talents";
 import { BALANCE, SLOTS, clamp } from "./balance";
+import { available, shopOffer } from "./breaks";
 import { matches } from "./cond";
 import { choiceViews, newRun, placeTargets, reduce } from "./engine";
 import { checkProbability } from "./events";
@@ -337,7 +339,34 @@ function nextAction(state: RunState, policy: Policy, random: Random): Action {
       return { t: "finalsStrategy", id };
     }
     case "break": {
-      const options = state.breakState?.options ?? [];
+      // Restart shop-only entropy on each action so purchases never reroll rejected coins.
+      const shopRandom = policyRandom(state, policy);
+      const accepted = shopOffer(state).map((id) => ({
+        id,
+        accepts:
+          policy === "random"
+            ? shopRandom() < BALANCE.items.randomBuyChance
+            : ITEMS[id].mods.some((mod) =>
+                policy === "grinder"
+                  ? (mod.k === "tagBonus" && (mod.tag === "study" || mod.tag === "track")) ||
+                    (mod.k === "cardGainMul" && mod.tag === "study") ||
+                    (mod.k === "slotBonus" && mod.slot === "eve") ||
+                    mod.k === "finalsAdd" ||
+                    mod.k === "redrawAdd"
+                  : (mod.k === "stressMul" && mod.mul < 1) ||
+                    (mod.k === "tagBonus" &&
+                      mod.effects.some((effect) => "stress" in effect && effect.stress < 0)) ||
+                    mod.k === "nightFree",
+              ),
+      }));
+      const purchase = accepted.find(
+        ({ id, accepts }) =>
+          accepts &&
+          !state.items.includes(id) &&
+          state.money - ITEMS[id].price >= (policy === "random" ? 0 : BALANCE.items.botReserve),
+      );
+      if (purchase) return { t: "buyItem", id: purchase.id };
+      const options = (state.breakState?.options ?? []).filter((id) => available(state, id));
       const id =
         policy === "random"
           ? pick(options, random)

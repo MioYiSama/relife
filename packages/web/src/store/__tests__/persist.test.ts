@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/tes
 
 import { EVENTS } from "@/content";
 import { newRun } from "@/game/engine";
+import { createShopItems } from "@/game/shop";
 import type { MetaSnapshot, RunState } from "@/game/types";
 import { validRun } from "@/game/validate";
 
@@ -38,6 +39,123 @@ describe("run persistence", () => {
     const run = fresh();
     expect(writeRun(run)).toBe(true);
     expect(readRun()).toEqual(run);
+  });
+
+  test("retains version-1 saves missing owned items without changing the stored snapshot", () => {
+    const saved = JSON.parse(JSON.stringify(fresh())) as RunState;
+    Reflect.deleteProperty(saved, "items");
+    const serialized = JSON.stringify(saved);
+    items.set(RUN_KEY, serialized);
+
+    expect(readRun()).toEqual({ ...saved, items: [] });
+    expect(items.get(RUN_KEY)).toBe(serialized);
+    expect(JSON.parse(items.get(RUN_KEY)!).v).toBe(1);
+    expect(STORAGE_VERSION).toBe(1);
+  });
+
+  test("derives an old mid-break shelf after defaulting missing ownership without advancing RNG", () => {
+    const run = fresh();
+    run.phase = "break";
+    run.sem = 3;
+    run.breakState = { options: ["home"], winter: false, shopItems: [] };
+    const expected = { ...run, breakState: { ...run.breakState, shopItems: createShopItems(run) } };
+    const saved = JSON.parse(JSON.stringify(run)) as RunState;
+    Reflect.deleteProperty(saved, "items");
+    Reflect.deleteProperty(saved.breakState!, "shopItems");
+    items.set(RUN_KEY, JSON.stringify(saved));
+
+    expect(readRun()).toEqual(expected);
+    expect(readRun()!.rng).toEqual(run.rng);
+    expect(items.has(RUN_KEY)).toBe(true);
+  });
+
+  test("excludes existing ownership when migrating a missing shelf", () => {
+    const run = fresh();
+    run.phase = "break";
+    run.items = ["thermos", "desk_lamp"];
+    run.breakState = { options: ["home"], winter: true, shopItems: [] };
+    const expectedShelf = createShopItems(run);
+    Reflect.deleteProperty(run.breakState, "shopItems");
+    writeRun(run);
+
+    const loaded = readRun()!;
+    expect(loaded.items).toEqual(run.items);
+    expect(loaded.breakState!.shopItems).toEqual(expectedShelf);
+    expect(loaded.breakState!.shopItems.some((id) => loaded.items.includes(id))).toBe(false);
+  });
+
+  test.each(["break", "breakResult"] as const)(
+    "preserves a partly bought fixed shelf in %s exactly",
+    (phase) => {
+      const run = fresh();
+      run.phase = phase;
+      run.items = ["thermos"];
+      run.money = 4321;
+      run.counters.spent = 2500;
+      run.breakState = {
+        options: ["home"],
+        winter: true,
+        shopItems: ["thermos", "planner", "desk_lamp"],
+        ...(phase === "breakResult"
+          ? { result: { id: "home" as const, deltas: [], text: "" } }
+          : {}),
+      };
+      expect(writeRun(run)).toBe(true);
+      expect(readRun()).toEqual(run);
+    },
+  );
+
+  test("does not refill an explicitly empty shelf", () => {
+    const run = fresh();
+    run.phase = "break";
+    run.breakState = { options: ["home"], winter: true, shopItems: [] };
+    writeRun(run);
+    expect(readRun()).toEqual(run);
+  });
+
+  test("defaults items and shelves through nested reroll snapshots while preserving valid snapshots", () => {
+    const run = fresh();
+    const base = fresh();
+    const nestedBase = fresh();
+    base.sem = 2;
+    nestedBase.sem = 5;
+    nestedBase.items = ["bed_curtain"];
+    for (const node of [run, base, nestedBase]) {
+      node.breakState = { options: ["home"], winter: true, shopItems: createShopItems(node) };
+    }
+    base.event = { def: EVENTS[0]!, rerollBase: nestedBase };
+    run.event = { def: EVENTS[0]!, rerollBase: base };
+    const expected = structuredClone(run);
+    const saved = JSON.parse(JSON.stringify(run)) as RunState;
+    const savedBase = saved.event!.rerollBase!;
+    Reflect.deleteProperty(saved, "items");
+    Reflect.deleteProperty(saved.breakState!, "shopItems");
+    Reflect.deleteProperty(savedBase, "items");
+    Reflect.deleteProperty(savedBase.breakState!, "shopItems");
+    // Keep plan 018's migration active when both compatibility defaults are needed.
+    for (const node of [saved, savedBase]) {
+      Reflect.deleteProperty(node, "promise");
+      node.flags.promise_active = true;
+    }
+    items.set(RUN_KEY, JSON.stringify(saved));
+
+    expect(readRun()).toEqual(expected);
+    expect(items.has(RUN_KEY)).toBe(true);
+    expect(JSON.parse(items.get(RUN_KEY)!).v).toBe(1);
+  });
+
+  test.each([
+    ["items", ["removed"]],
+    ["breakState.shopItems", ["toString"]],
+  ] as const)("discards unknown references in %s instead of normalizing them", (path, value) => {
+    const run = fresh();
+    run.breakState = { options: ["home"], winter: true, shopItems: [] };
+    const saved = JSON.parse(JSON.stringify(run));
+    if (path === "items") saved.items = value;
+    else saved.breakState.shopItems = value;
+    items.set(RUN_KEY, JSON.stringify(saved));
+    expect(readRun()).toBeNull();
+    expect(items.has(RUN_KEY)).toBe(false);
   });
 
   test("retains version-1 saves missing a promise and repairs the inactive flag", () => {

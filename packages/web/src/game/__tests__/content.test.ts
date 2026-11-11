@@ -20,10 +20,12 @@ import { DESK_BUILTIN, DESK_TEMPLATES, DESK_WORDS, deskText } from "@/content/de
 import { ENDINGS } from "@/content/endings";
 import crises, { getRetakeEvent } from "@/content/events/crisis";
 import milestones, { getFirstResultText, getTrackMilestone } from "@/content/events/milestone";
+import { ITEMS, ITEM_RULE_TEXT } from "@/content/items";
 import { MAJORS } from "@/content/majors";
 import { NPCS } from "@/content/npcs";
+import { STICKER_IDS, type StickerId } from "@/content/stickers.gen";
 import { BALANCE } from "@/game/balance";
-import type { CardTag, Effect, EventDef, NpcId, TrackId } from "@/game/types";
+import type { CardTag, Effect, EventDef, ItemDef, NpcId, TrackId } from "@/game/types";
 import { DailyBar } from "@/ui/ending/DailyBar";
 
 function fixture(id = "test_content"): EventDef {
@@ -162,6 +164,114 @@ test("DailyBar ignores polluted own statistics keys without rendering or crashin
   expect(markup).toContain("width:100%");
   expect(markup).not.toMatch(/__proto__|constructor|unknown|undefined|901|902|903/);
   expect(markup.match(/tabular-nums/g)).toHaveLength(1);
+});
+
+describe("dorm item catalog", () => {
+  test("registers ten items with shared prices, exact existing modifiers and runtime stickers", () => {
+    const { prices, effects } = BALANCE.items;
+    const expected: Record<string, Pick<ItemDef, "price" | "mods">> = {
+      focus_headphones: {
+        price: prices.standard,
+        mods: [
+          {
+            k: "tagBonus",
+            tag: "study",
+            effects: [{ attr: "xueshi", add: effects.focusKnowledge }],
+          },
+        ],
+      },
+      desk_lamp: {
+        price: prices.cheap,
+        mods: [{ k: "slotBonus", slot: "eve", add: effects.eveningGain }],
+      },
+      used_textbooks: {
+        price: prices.premium,
+        mods: [{ k: "cardGainMul", attr: "xueshi", tag: "study", mul: effects.studyMultiplier }],
+      },
+      exam_notes: { price: prices.standard, mods: [{ k: "finalsAdd", add: effects.finalsAdd }] },
+      project_keyboard: {
+        price: prices.premium,
+        mods: [{ k: "tagBonus", tag: "track", effects: [{ track: effects.trackGain }] }],
+      },
+      planner: { price: prices.standard, mods: [{ k: "redrawAdd", add: effects.redrawAdd }] },
+      ergonomic_chair: {
+        price: prices.premium,
+        mods: [{ k: "stressMul", mul: effects.stressMultiplier }],
+      },
+      thermos: {
+        price: prices.cheap,
+        mods: [{ k: "tagBonus", tag: "rest", effects: [{ stress: effects.restStress }] }],
+      },
+      bed_curtain: { price: prices.standard, mods: [{ k: "nightFree" }] },
+      gamepad: {
+        price: prices.cheap,
+        mods: [{ k: "tagBonus", tag: "game", effects: [{ stress: effects.gameStress }] }],
+      },
+    };
+    expect(Object.keys(ITEMS).sort()).toEqual(Object.keys(expected).sort());
+    expect(Object.keys(ITEM_RULE_TEXT).sort()).toEqual(Object.keys(ITEMS).sort());
+    for (const [id, item] of Object.entries(ITEMS)) {
+      expect(item).toMatchObject(expected[item.id]!);
+      expect(item.id).toBe(id);
+      expect(STICKER_IDS).toContain(item.sticker);
+      expect(ITEM_RULE_TEXT[item.id].trim()).not.toBe("");
+    }
+    expect(validateContent(EVENTS, Object.values(ITEMS))).toEqual([]);
+  });
+
+  test("rejects duplicate item ids without hiding them in a map", () => {
+    const item = ITEMS.desk_lamp;
+    expect(validateContent(EVENTS, [item, { ...item }])).toContain(
+      `ITEMS.${item.id}: duplicate item id`,
+    );
+  });
+
+  test.each(["missing_sticker", "toString"])("rejects unknown runtime sticker %s", (sticker) => {
+    const item: ItemDef = { ...ITEMS.desk_lamp, sticker: sticker as StickerId };
+    expect(validateContent(EVENTS, [item])).toContain(
+      `ITEMS.${item.id}: unknown sticker ${sticker}`,
+    );
+  });
+
+  test.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+    "rejects nonpositive or nonfinite item price %s",
+    (price) => {
+      const item: ItemDef = { ...ITEMS.desk_lamp, price };
+      expect(validateContent(EVENTS, [item])).toContain(
+        `ITEMS.${item.id}: price must be finite and positive`,
+      );
+    },
+  );
+
+  test("rejects empty item modifiers and checks item name prose", () => {
+    const item: ItemDef = { ...ITEMS.desk_lamp, name: "他的台灯", mods: [] };
+    const errors = validateContent(EVENTS, [item]);
+    expect(errors).toContain(`ITEMS.${item.id}: requires non-empty mods`);
+    expect(errors).toContain(`ITEMS.${item.id}.name: contains forbidden pronoun`);
+  });
+
+  test("walks item modifier effect references without applying event money caps to prices", () => {
+    const item: ItemDef = {
+      ...ITEMS.used_textbooks,
+      mods: [
+        {
+          k: "tagBonus",
+          tag: "study",
+          effects: [
+            {
+              when: { npc: "missing_npc" as NpcId },
+              then: [{ addCard: "missing_card" as "lib" }],
+              else: [{ queue: "missing_event" }],
+            },
+          ],
+        },
+      ],
+    };
+    const errors = validateContent(EVENTS, [item]).join("\n");
+    for (const id of ["missing_npc", "missing_card", "missing_event"]) expect(errors).toContain(id);
+    expect(errors).not.toContain("money budget exceeded");
+    expect(validateContent(EVENTS, [ITEMS.used_textbooks])).toEqual([]);
+  });
 });
 
 describe("content registry", () => {

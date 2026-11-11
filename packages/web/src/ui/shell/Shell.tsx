@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { useState, type ReactNode } from "react";
 
+import { ITEMS, ITEM_RULE_TEXT } from "@/content/items";
 import { MAJORS } from "@/content/majors";
 import { NPCS } from "@/content/npcs";
 import { REGRETS } from "@/content/regrets";
@@ -89,13 +90,24 @@ function Profile({ run }: { run: RunState }) {
       </div>
       <div className="border-hairline flex flex-wrap gap-2 border-t pt-4">
         {run.talents.map((id) => (
-          <Tooltip key={id} content={`${TALENTS[id].name} · ${TALENTS[id].desc}`}>
+          <Tooltip key={`talent:${id}`} content={`${TALENTS[id].name} · ${TALENTS[id].desc}`}>
             <button
               type="button"
               aria-label={TALENTS[id].name}
               className="hover:bg-paper flex size-11 items-center justify-center rounded-md"
             >
               <Sticker id={TALENTS[id].sticker} size={34} />
+            </button>
+          </Tooltip>
+        ))}
+        {run.items.map((id) => (
+          <Tooltip key={`item:${id}`} content={`${ITEMS[id].name} · ${ITEM_RULE_TEXT[id]}`}>
+            <button
+              type="button"
+              aria-label={`${ITEMS[id].name}，${ITEM_RULE_TEXT[id]}`}
+              className="hover:bg-paper focus-visible:outline-primary flex size-11 items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-4"
+            >
+              <Sticker id={ITEMS[id].sticker} size={34} />
             </button>
           </Tooltip>
         ))}

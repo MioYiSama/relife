@@ -526,7 +526,7 @@ describe("each modifier's gameplay effect", () => {
     const state = fixture();
     state.talents = ["fangxianggan"];
     state.phase = "break";
-    state.breakState = { options: ["travel", "home", "selfstudy"], winter: false };
+    state.breakState = { options: ["travel", "home", "selfstudy"], winter: false, shopItems: [] };
     expect(takeBreak(state, "travel", "sea")).toBe(true);
     expect(state.attrs.yueli).toBe(31);
     expect(state.attrs.linggan).toBe(26);

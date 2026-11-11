@@ -1,7 +1,11 @@
+import { ITEMS } from "../content/items";
 import { TALENTS } from "../content/talents";
 import type { Mod, RunState } from "./types";
 export function mods(s: RunState): Mod[] {
-  return s.talents.flatMap((id) => TALENTS[id].mods);
+  return [
+    ...s.talents.flatMap((id) => TALENTS[id].mods),
+    ...s.items.flatMap((id) => ITEMS[id].mods),
+  ];
 }
 export function hasMod(s: RunState, k: Mod["k"]): boolean {
   return mods(s).some((m) => m.k === k);

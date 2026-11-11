@@ -4,9 +4,13 @@ import { ENDINGS } from "../../content/endings";
 import { gpa } from "../balance";
 import { playUntil, type Policy } from "../bot";
 import { newRun } from "../engine";
+import { regretDone } from "../regrets";
 import type { EndingId, MetaSnapshot } from "../types";
 
 const RUNS = 4000;
+// Measured before item purchases: commit 65a4593f4b26f9a6411a21cbf9b37300cbbce4c0,
+// 4,000 runs per policy, seeds sim-0 through sim-3999 (2026-11-11).
+const PRE_ITEMS_BASELINE_GRINDER_MEDIAN = 32107.5;
 const POLICIES: Policy[] = ["random", "grinder", "slacker"];
 const META: MetaSnapshot = { runs: 0, lastRun: null, legacy: [], regretsResolved: 0 };
 
@@ -18,6 +22,10 @@ interface Simulation {
   distinctComboTotal: number;
   completedRuns: number;
   medianGpa: number;
+  graduationMoney: number[];
+  medianGraduationMoney: number;
+  saveRegretCount: number;
+  itemsBought: number;
   arcBeats: number;
   clubFinales: number;
   promisesKept: number;
@@ -38,6 +46,10 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
         distinctComboTotal: 0,
         completedRuns: 0,
         medianGpa: 0,
+        graduationMoney: [],
+        medianGraduationMoney: 0,
+        saveRegretCount: 0,
+        itemsBought: 0,
         arcBeats: 0,
         clubFinales: 0,
         promisesKept: 0,
@@ -62,6 +74,9 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
         const id = state.dossier.endingId;
         result.endings[id] = (result.endings[id] ?? 0) + 1;
         result.gpas.push(gpa(state));
+        result.graduationMoney.push(state.money);
+        result.itemsBought += state.items.length;
+        if (regretDone(state, "save")) result.saveRegretCount++;
         if ((state.counters.failed ?? 0) > 0) result.failedRuns++;
         if ((state.counters.breakdowns ?? 0) > 0) result.breakdownRuns++;
         result.distinctComboTotal += Object.entries(state.counters).filter(
@@ -76,6 +91,9 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
       }
       result.gpas.sort((a, b) => a - b);
       result.medianGpa = (result.gpas[RUNS / 2 - 1]! + result.gpas[RUNS / 2]!) / 2;
+      result.graduationMoney.sort((a, b) => a - b);
+      result.medianGraduationMoney =
+        (result.graduationMoney[RUNS / 2 - 1]! + result.graduationMoney[RUNS / 2]!) / 2;
       simulations[policy] = result;
     }
     console.table(
@@ -98,6 +116,10 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
         runs: simulations[policy].completedRuns,
         distinctEndings: Object.keys(simulations[policy].endings).length,
         medianGpa: simulations[policy].medianGpa,
+        medianGraduationMoney: simulations[policy].medianGraduationMoney,
+        saveRegretRate: simulations[policy].saveRegretCount / RUNS,
+        itemsBoughtTotal: simulations[policy].itemsBought,
+        meanItemsBought: simulations[policy].itemsBought / RUNS,
         failedRate: simulations[policy].failedRuns / RUNS,
         breakdownRate: simulations[policy].breakdownRuns / RUNS,
         averageDistinctCombos: simulations[policy].distinctComboTotal / RUNS,
@@ -156,6 +178,13 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
         policy,
       ).toBe(RUNS);
     }
+  });
+
+  test("dorm purchases reduce grinder savings and random runs buy at least two items on average", () => {
+    expect(simulations.grinder.medianGraduationMoney).toBeLessThanOrEqual(
+      PRE_ITEMS_BASELINE_GRINDER_MEDIAN * 0.7,
+    );
+    expect(simulations.random.itemsBought / RUNS).toBeGreaterThanOrEqual(2);
   });
 
   test("authored arcs surface: arc beats per run and finished club arcs", () => {

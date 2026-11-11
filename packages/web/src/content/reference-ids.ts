@@ -1,6 +1,18 @@
-/** Save validation must stay independent of event bodies.
- * Keep these IDs in sync with EVENTS/NIGHT_TOPICS; validate.test.ts enforces parity.
+/** Save validation and shelf derivation must stay independent of content bodies.
+ * Keep these IDs in sync with EVENTS/NIGHT_TOPICS/ITEMS; validate.test.ts enforces parity.
  */
+export const ITEM_IDS: Readonly<Record<string, true>> = {
+  focus_headphones: true,
+  desk_lamp: true,
+  used_textbooks: true,
+  exam_notes: true,
+  project_keyboard: true,
+  planner: true,
+  ergonomic_chair: true,
+  thermos: true,
+  bed_curtain: true,
+  gamepad: true,
+};
 export const EVENT_IDS: Readonly<Record<string, true>> = {
   arc_duoduo_1: true,
   arc_duoduo_2: true,

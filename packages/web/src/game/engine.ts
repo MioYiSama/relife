@@ -13,7 +13,7 @@ import {
   canCommit,
   refreshForesight,
 } from "./board";
-import { prepareBreak, takeBreak } from "./breaks";
+import { buyItem, prepareBreak, takeBreak } from "./breaks";
 import { redraw } from "./deck";
 import { applyEffects } from "./effects";
 import { evaluateEnding } from "./endings";
@@ -74,6 +74,7 @@ export function newRun(
     majorId: "cs",
     family: "normal",
     talents: [],
+    items: [],
     attrs: { xueshi: 20, renyuan: 20, tipo: 20, linggan: 20, yueli: 20 },
     stress: BALANCE.start.stress,
     money: 0,
@@ -362,6 +363,8 @@ export function reduce(state: RunState, a: Action): RunState {
       return takeFinals(s, a.id) ? s : state;
     case "pickBreak":
       return takeBreak(s, a.id, a.sub) ? s : state;
+    case "buyItem":
+      return buyItem(s, a.id) ? s : state;
     case "nightTalkResult": {
       if (s.phase !== "nighttalk" || !s.nightTalk || s.nightTalk.npc !== a.npc) return state;
       const affinity = clamp(a.affinity, BALANCE.night.affinityMin, BALANCE.night.affinityMax),

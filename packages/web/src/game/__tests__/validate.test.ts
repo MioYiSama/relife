@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vite-plus/test";
 
-import { EVENTS, NIGHT_TOPICS } from "@/content";
+import { EVENTS, ITEMS, NIGHT_TOPICS } from "@/content";
 import { DESK_BUILTIN } from "@/content/desk";
-import { EVENT_IDS, NIGHT_TOPIC_IDS } from "@/content/reference-ids";
+import { EVENT_IDS, ITEM_IDS, NIGHT_TOPIC_IDS } from "@/content/reference-ids";
 
 import { playUntil } from "../bot";
 import { newRun } from "../engine";
@@ -12,6 +12,7 @@ import { sanitizeMeta, validRun } from "../validate";
 
 test("save-validation IDs match authored content without importing its bodies", () => {
   expect(Object.keys(EVENT_IDS).sort()).toEqual(EVENTS.map((event) => event.id).sort());
+  expect(Object.keys(ITEM_IDS).sort()).toEqual(Object.keys(ITEMS).sort());
   expect(Object.keys(NIGHT_TOPIC_IDS).sort()).toEqual(NIGHT_TOPICS.map((topic) => topic.id).sort());
 });
 
@@ -51,8 +52,10 @@ const complete = () => {
     askNpc: "duoduo",
     result: { strategy: "ask", score: 1, gp: 1 },
   };
+  state.items = ["thermos"];
   state.breakState = {
     options: ["home"],
+    shopItems: ["thermos", "desk_lamp", "planner"],
     winter: true,
     result: { id: "home", deltas: [{ key: "money", value: 1 }], text: "" },
   };
@@ -86,6 +89,27 @@ const corrupt = (state: RunState, path: string, value: unknown): RunState => {
 };
 
 describe("saved run references", () => {
+  test("accepts absent item fields in old runs and nested snapshots without repairing them", () => {
+    const run = complete();
+    const base = run.event!.rerollBase!;
+    base.breakState = structuredClone(run.breakState);
+    for (const node of [run, base]) {
+      Reflect.deleteProperty(node, "items");
+      Reflect.deleteProperty(node.breakState!, "shopItems");
+    }
+    const before = structuredClone(run);
+    expect(validRun(run)).toBe(true);
+    expect(run).toEqual(before);
+  });
+
+  test("validates shelf references inside nested reroll snapshots", () => {
+    const run = complete();
+    run.event!.rerollBase!.breakState = structuredClone(run.breakState);
+    expect(validRun(run)).toBe(true);
+    for (const id of ["removed", "toString"]) {
+      expect(validRun(corrupt(run, "event.rerollBase.breakState.shopItems", [id]))).toBe(false);
+    }
+  });
   test("accepts intake, real mid-run and ending states unchanged", () => {
     for (const state of [fresh(), plan, ended, complete()]) {
       const before = structuredClone(state);
@@ -105,6 +129,11 @@ describe("saved run references", () => {
     ["adjustMajor", "removed"],
     ["talents", ["removed"]],
     ["talentOptions", ["removed"]],
+    ["items", ["removed"]],
+    ["items", ["toString"]],
+    ["items", null],
+    ["items", {}],
+    ["items", [1]],
     ["family", "toString"],
     ["track", "removed"],
     ["trackTier", "C"],
@@ -127,6 +156,10 @@ describe("saved run references", () => {
     ["finals.askNpc", "removed"],
     ["finals.result.strategy", "removed"],
     ["breakState.options", ["removed"]],
+    ["breakState.shopItems", ["removed"]],
+    ["breakState.shopItems", ["constructor"]],
+    ["breakState.shopItems", null],
+    ["breakState.shopItems", "thermos"],
     ["breakState.result.id", "removed"],
     ["breakState.result.deltas", [{ key: "removed" }]],
     ["nightTalk.npc", "removed"],
@@ -158,6 +191,7 @@ describe("saved run references", () => {
     ["counters", { combo_removed: 1 }],
     ["counters", { card_toString: 1 }],
     ["event.rerollBase.deck", ["removed"]],
+    ["event.rerollBase.items", ["removed"]],
     ["event.def.pool", "removed"],
     ["event.def.speaker", "removed"],
     ["event.def.scene", "removed"],

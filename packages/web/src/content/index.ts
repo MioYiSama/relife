@@ -1,5 +1,5 @@
 import { BALANCE } from "@/game/balance";
-import type { Cond, Effect, EventDef, NpcId, Outcome } from "@/game/types";
+import type { Cond, Effect, EventDef, ItemDef, NpcId, Outcome } from "@/game/types";
 
 import { BREAKS } from "./breaks";
 import { CARDS } from "./cards";
@@ -37,9 +37,11 @@ import nightTopics from "./events/nighttalk";
 import pings from "./events/pings";
 import rare from "./events/rare";
 import track from "./events/track";
+import { ITEMS, ITEM_RULE_TEXT } from "./items";
 import { MAJORS } from "./majors";
 import { NPCS } from "./npcs";
 import { REGRETS } from "./regrets";
+import { STICKER_IDS } from "./stickers.gen";
 import { STRATEGIES } from "./strategies";
 import { TALENTS } from "./talents";
 import { TITLES } from "./titles";
@@ -47,6 +49,7 @@ import { TRACKS } from "./tracks";
 
 export {
   CARDS,
+  ITEMS,
   MAJORS,
   TALENTS,
   NPCS,
@@ -181,7 +184,10 @@ function setsRefusalFlag(effects: readonly Effect[]): boolean {
 }
 
 /** Validate original arrays, not EVENT_BY_ID: a map would hide duplicate event ids. */
-export function validateContent(events: readonly EventDef[] = EVENTS): string[] {
+export function validateContent(
+  events: readonly EventDef[] = EVENTS,
+  itemDefs: readonly ItemDef[] = Object.values(ITEMS),
+): string[] {
   const errors: string[] = [];
   const eventIds = new Set(events.map((event) => event.id));
   const producedFlags = new Set(Object.keys(ENGINE_GENERATED_FLAGS));
@@ -380,6 +386,7 @@ export function validateContent(events: readonly EventDef[] = EVENTS): string[] 
 
   const tables = {
     CARDS,
+    ITEMS,
     MAJORS,
     TALENTS,
     NPCS,
@@ -406,6 +413,22 @@ export function validateContent(events: readonly EventDef[] = EVENTS): string[] 
       }
     }
   }
+  const seenItems = new Set<string>();
+  for (const item of itemDefs) {
+    const at = `ITEMS.${item.id}`;
+    if (seenItems.has(item.id)) error(at, "duplicate item id");
+    seenItems.add(item.id);
+    prose(`${at}.name`, item.name);
+    if (!STICKER_IDS.includes(item.sticker)) error(at, `unknown sticker ${item.sticker}`);
+    if (!Number.isFinite(item.price) || item.price <= 0)
+      error(at, "price must be finite and positive");
+    if (item.mods.length === 0) error(at, "requires non-empty mods");
+    for (const mod of item.mods) {
+      if (mod.k === "tagBonus") effects(`${at}.mods`, mod.effects);
+      if (mod.k === "breakMul") ref(`${at}.mods`, mod.id, BREAKS, "break");
+    }
+  }
+  for (const [id, text] of Object.entries(ITEM_RULE_TEXT)) prose(`ITEM_RULE_TEXT.${id}`, text);
   for (const card of Object.values(CARDS)) effects(`CARDS.${card.id}.effects`, card.effects);
   for (const combo of Object.values(COMBOS)) effects(`COMBOS.${combo.id}.effects`, combo.effects);
   for (const value of Object.values(BREAKS)) {
