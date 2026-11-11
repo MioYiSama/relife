@@ -1,5 +1,5 @@
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
-import { useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { CARDS } from "@/content/cards";
 import { BALANCE, SLOTS } from "@/game/balance";
@@ -57,6 +57,7 @@ function ActivityFace({ card, run, slot }: { card: CardDef; run: RunState; slot?
 interface TimetableProps {
   run: RunState;
   selected?: number | null;
+  hovered?: number | null;
   onPlace?: (hand: number, slot: SlotId) => void;
   active?: ResolveStep;
   interactive?: boolean;
@@ -66,6 +67,7 @@ interface TimetableProps {
 export function Timetable({
   run,
   selected = null,
+  hovered = null,
   onPlace,
   active,
   interactive = false,
@@ -73,18 +75,20 @@ export function Timetable({
   const dispatch = useGame((state) => state.dispatch);
   const reduced = useReducedMotion();
   const targets = selected === null ? [] : placeTargets(run, selected);
-  const selectedId = selected === null ? null : run.hand[selected];
-  const selectedCard = selectedId ? CARDS[selectedId] : null;
+  const preview = hovered ?? selected;
+  const previewTargets = preview === null ? [] : placeTargets(run, preview);
+  const previewId = preview === null ? null : run.hand[preview];
+  const previewCard = previewId ? CARDS[previewId] : null;
   return (
     <div className="week-timetable">
       {SLOTS.map((slot) => {
         const cell = run.board[slot];
         const card = cell.card ? CARDS[cell.card] : null;
-        const fit = !!(selectedCard?.fit?.includes(slot) && targets.includes(slot));
+        const fit = !!(previewCard?.fit?.includes(slot) && previewTargets.includes(slot));
         const lit = active?.slot === slot;
         const style = {
-          "--week-fit": selectedCard
-            ? cardColor(selectedCard)
+          "--week-fit": previewCard
+            ? cardColor(previewCard)
             : card
               ? cardColor(card)
               : STAT_VISUALS.xueshi.color,
@@ -92,7 +96,7 @@ export function Timetable({
         return (
           <motion.div
             key={slot}
-            className={`week-slot ${!cell.block && !card && (!cell.class || cell.class.skipped) ? "is-empty" : ""} ${cell.class?.skipped ? "is-torn" : ""} ${fit ? "is-fit" : ""} ${targets.includes(slot) ? "is-target" : ""} ${lit ? "is-active" : ""}`}
+            className={`week-slot ${!cell.block && !card && (!cell.class || cell.class.skipped) ? "is-empty" : ""} ${cell.class?.skipped ? "is-torn" : ""} ${fit ? "is-fit" : ""} ${previewTargets.includes(slot) ? "is-target" : ""} ${lit ? "is-active" : ""}`}
             style={style}
             data-slot={slot}
             data-resolve-slot={slot}
@@ -174,43 +178,73 @@ export function Timetable({
 
 export function Board() {
   const run = useGame((state) => state.run);
+  if (!run) return null;
+  return <PlanningBoard key={`${run.runId}-${run.sem}-${run.turn}`} run={run} />;
+}
+
+function PlanningBoard({ run }: { run: RunState }) {
   const dispatch = useGame((state) => state.dispatch);
   const reduced = useReducedMotion();
   const [selected, setSelected] = useState<number | null>(null);
-  const [firstPlaced, setFirstPlaced] = useState(
-    () => !!run && Object.keys(run.placedFrom).length > 0,
-  );
+  const [hovered, setHovered] = useState<number | null>(null);
+  const [firstPlaced, setFirstPlaced] = useState(() => Object.keys(run.placedFrom).length > 0);
   const dragEndedAt = useRef(0);
   const dragging = useRef(false);
-  const redrawCapacity = useRef(run?.redrawsLeft ?? 0);
+  const redrawCapacity = useRef(run.redrawsLeft);
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const dismiss = (event: MouseEvent) => {
+      if (dragging.current) return;
+      // Unplacing can remove the clicked button before this document listener runs.
+      const path = event.composedPath();
+      if (
+        section.current &&
+        path.includes(section.current) &&
+        path.some((node) => node instanceof Element && node.matches(".week-hand, [data-slot]"))
+      )
+        return;
+      setSelected(null);
+      setHovered(null);
+    };
+    document.addEventListener("click", dismiss);
+    return () => document.removeEventListener("click", dismiss);
+  }, []);
   function place(hand: number, slot?: SlotId) {
-    if (!run) return;
     const legal = placeTargets(run, hand);
     const target = slot ?? legal[0];
     if (!target || !legal.includes(target)) return;
     sfx("place");
     setFirstPlaced(true);
     setSelected(null);
+    setHovered(null);
     dispatch({ t: "place", hand, slot: target });
+  }
+  function activate(hand: number) {
+    if (!run.hand[hand]) return;
+    if (selected === hand) place(hand);
+    else setSelected(hand);
   }
   useHotkeys(
     {
-      "1": () => place(0),
-      "2": () => place(1),
-      "3": () => place(2),
-      "4": () => place(3),
-      "5": () => place(4),
-      "6": () => place(5),
+      "1": () => activate(0),
+      "2": () => activate(1),
+      "3": () => activate(2),
+      "4": () => activate(3),
+      "5": () => activate(4),
+      "6": () => activate(5),
+      Escape: () => {
+        setSelected(null);
+        setHovered(null);
+      },
     },
-    run?.phase === "plan",
+    run.phase === "plan",
   );
-  if (!run) return null;
   const skipped = SLOTS.filter((slot) => run.board[slot].class?.skipped);
   const tutorial = run.sem === 0 && run.turn === 0 && !firstPlaced;
   return (
     <LayoutGroup id={`week-${run.runId}-${run.sem}-${run.turn}`}>
-      <section className="week-board" aria-label="本周课表">
-        <Timetable run={run} selected={selected} onPlace={place} interactive />
+      <section ref={section} className="week-board" aria-label="本周课表">
+        <Timetable run={run} selected={selected} hovered={hovered} onPlace={place} interactive />
         {skipped.length > 0 && (
           <div className="week-skipped">
             <span className="week-pile-caption">翘了</span>
@@ -251,15 +285,8 @@ export function Board() {
                     dragSnapToOrigin
                     dragMomentum={false}
                     whileDrag={{ zIndex: 50, scale: reduced ? 1 : 1.05 }}
-                    onPointerDown={() => setSelected(index)}
-                    onPointerEnter={() => setSelected(index)}
-                    onPointerLeave={() => {
-                      if (!dragging.current) setSelected(null);
-                    }}
-                    onFocus={() => setSelected(index)}
-                    onBlur={() => {
-                      if (!dragging.current) setSelected(null);
-                    }}
+                    onPointerEnter={() => setHovered(index)}
+                    onPointerLeave={() => setHovered(null)}
                     onDragStart={() => {
                       dragging.current = true;
                       setSelected(index);
@@ -283,9 +310,11 @@ export function Board() {
                       else setSelected(null);
                     }}
                     onClick={() => {
-                      if (Date.now() - dragEndedAt.current > 200) place(index);
+                      if (!dragging.current && Date.now() - dragEndedAt.current > 200)
+                        activate(index);
                     }}
                     aria-label={`${index + 1}，${CARDS[id].name}，放入课表`}
+                    aria-pressed={selected === index}
                   >
                     <ActivityFace card={CARDS[id]} run={run} />
                     {tutorial && index === 0 && (
@@ -312,6 +341,7 @@ export function Board() {
             disabled={run.redrawsLeft <= 0}
             onClick={() => {
               setSelected(null);
+              setHovered(null);
               dispatch({ t: "redraw" });
             }}
           >
