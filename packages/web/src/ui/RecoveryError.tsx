@@ -1,7 +1,5 @@
 import { useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 
-import { useGame } from "@/store/game";
-
 import { Button } from "./primitives/Button";
 
 export function RecoveryError({ reset }: ErrorComponentProps) {
@@ -18,7 +16,9 @@ export function RecoveryError({ reset }: ErrorComponentProps) {
             回到首页
           </Button>
           <Button
-            onClick={() => {
+            onClick={async () => {
+              // Recovery is eager at the root; load the game only when abandoning it.
+              const { useGame } = await import("@/store/game");
               useGame.getState().abandon();
               home();
             }}

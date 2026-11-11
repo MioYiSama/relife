@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { motion, useReducedMotion } from "motion/react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { COMBOS } from "@/content/combos";
 import { ENDINGS } from "@/content/endings";
@@ -9,11 +9,15 @@ import { TITLES } from "@/content/titles";
 import type { EndingId, StickerId } from "@/game/types";
 import { dailySeed, shanghaiDate } from "@/lib/date";
 import { api } from "@/lib/rpc";
-import { useGame } from "@/store/game";
+import type * as GameModule from "@/store/game";
 import { useMeta } from "@/store/meta";
+import { readRun } from "@/store/persist";
 import { DailyBar, type Distribution } from "@/ui/ending/DailyBar";
-import { AlertDialog, Drawer } from "@/ui/primitives";
-import { Button, Sticker, useHotkeys } from "@/ui/primitives";
+import { AlertDialog } from "@/ui/primitives/AlertDialog";
+import { Button } from "@/ui/primitives/Button";
+import { Drawer } from "@/ui/primitives/Drawer";
+import { Sticker } from "@/ui/primitives/Sticker";
+import { useHotkeys } from "@/ui/primitives/Text";
 
 export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>): { seed?: string } => ({
@@ -50,11 +54,44 @@ interface StartIntent {
   daily: boolean;
 }
 
+let gameModule: typeof GameModule | undefined;
+
+async function loadGame() {
+  // A static import would put engine/event content in the title's blocking graph.
+  return (gameModule ??= await import("@/store/game"));
+}
+
 function TitlePage() {
   const navigate = useNavigate();
   const { seed } = Route.useSearch();
-  const saved = useGame((store) => store.run);
-  const start = useGame((store) => store.start);
+  const [saved, setSaved] = useState(() =>
+    gameModule ? gameModule.useGame.getState().run : readRun(),
+  );
+  useEffect(() => {
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    const subscribe = (module: NonNullable<typeof gameModule>) => {
+      if (!active) return;
+      unsubscribe = module.useGame.subscribe((store) => setSaved(store.run));
+      setSaved(module.useGame.getState().run);
+    };
+    const preload = () => void loadGame().then(subscribe);
+    let cancel: (() => void) | undefined;
+    if (gameModule) {
+      subscribe(gameModule);
+    } else if ("requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(preload);
+      cancel = () => window.cancelIdleCallback(id);
+    } else {
+      const id = setTimeout(preload, 0);
+      cancel = () => clearTimeout(id);
+    }
+    return () => {
+      active = false;
+      cancel?.();
+      unsubscribe?.();
+    };
+  }, []);
   const reduced = useReducedMotion();
   const bounds = useRef<HTMLDivElement>(null);
   const [artLoaded, setArtLoaded] = useState(false);
@@ -70,15 +107,16 @@ function TitlePage() {
   const hasResumableRun = saved !== null && saved.phase !== "ending";
   const [pendingStart, setPendingStart] = useState<StartIntent | null>(null);
   const resume = () => void navigate({ to: "/play" as never });
-  const executeStart = (intent: StartIntent) => {
-    start(intent.seed, intent.daily);
+  const executeStart = async (intent: StartIntent) => {
+    const module = await loadGame();
+    module.useGame.getState().start(intent.seed, intent.daily);
     resume();
   };
   const requestStart = (intent: StartIntent) => {
     if (hasResumableRun) {
       setPendingStart(intent);
     } else {
-      executeStart(intent);
+      void executeStart(intent);
     }
   };
   const openDaily = () => {
@@ -188,7 +226,7 @@ function TitlePage() {
           if (!pendingStart) return;
           const intent = pendingStart;
           setPendingStart(null);
-          executeStart(intent);
+          void executeStart(intent);
         }}
       />
       <Drawer open={dailyOpen} onOpenChange={setDailyOpen} title="今日新生">

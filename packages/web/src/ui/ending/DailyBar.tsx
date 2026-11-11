@@ -1,6 +1,6 @@
 import { ENDINGS } from "@/content/endings";
 import type { EndingId } from "@/game/types";
-import { Sticker } from "@/ui/primitives";
+import { Sticker } from "@/ui/primitives/Sticker";
 
 export type Distribution = Record<string, number>;
 const colors = ["#62aef0", "#ff64c8", "#2a9d99", "#dd5b00", "#1aae39", "#a39e98"];

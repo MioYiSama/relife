@@ -227,7 +227,7 @@ AI 生成的事件角标是一枚 `sparkles` 贴纸，不加文字。设置里�
 
 - **遗憾**：每局开局抽 2 条。优先抽上一局没达成的（见内容表 C8 的派生规则），不足时随机补。达成一条即「释怀」。累计释怀数解锁传承栏位：0 → 1 格，3 → 2 格，8 → 3 格。
 - **传承**：结局页三选一带入下一局：本局的一个天赋 / 存款的一成（上限 3000）/ 最高属性初值 +6。选择与来源局 ID 一起保存，重载结局页时恢复；下一次不同局的结局首次记入档案时清空，即使跳过传承选择也会过期。在此之前，放弃或重开仍可沿用。
-- **学长学姐**：`meta.lastRun` 存在时，`sem 0, turn 2` 的事件固定为 `rare_senior`：「上一届有个{专业}的{名字}，听说后来{去向短语}」，送一张上一局打得最多的牌。
+- **学长学姐**：`meta.lastRun` 存在时，`sem 0, turn 2` 的事件固定为 `rare_senior`：「上一届有个{专业}的{名字}，听说后来{去向短语}」。收下安排获得上一局打得最多的牌；放回去不拿牌，改得幸运 +2、阅历 +3。两条分支各在 13 回合后排入后续场景，遇固定里程碑顺延到下一个可用事件回合。收下后可继续留牌，或移出该牌 ID 的所有副本（包括后来获得的同款），压力 -4；拒绝后可独自留话得阅历 +2，或叫室友一起写、每位室友好感 +2。便签只留在场景里，不写入课桌留言或下一局传承。
 - **似曾相识**：`meta.runs ≥ 1` 起 `rare_deja_vu_1..3` 进入稀有池，三段全触发置 `deja_vu_3`。
 - **档案室**：结局 53 格、称号 32 格、连招 24 格、收到过的课桌留言。未解锁的格子只显示稀有度色块和问号贴纸。
 - **每日局**：同一天所有人同种子；同种子、同操作下，专业三选一、天赋六选二、室友、牌序、事件抽取顺序相同。忽略个人传承、上一局和似曾相识历史，仍按种子从通用列表抽 2 条遗憾。结局页显示「今天 N 位新生的去向」分布条。每天只记第一次的每日成绩，完成后可「再走一遍」；重玩仍记入档案和全服累计统计，不计入每日统计。
@@ -670,7 +670,8 @@ daily 池选题种子（每条写成一个事件）：宿舍——空调温度�
 - 贴纸：`packages/web/scripts/stickers.ts` 扫描 `src/content/**` 与 `src/ui/**` 里所有 `sticker: "<name>"` 与 `<Sticker id="<name>"`，从 `@iconify-json/fluent-emoji-flat/icons.json`（32×32）取图形，写出 `src/assets/stickers.svg`（`<symbol id>` 雪碧图）与 `src/content/stickers.gen.ts`（`export type StickerId = …`）。找不到的名字直接报错退出。系统级贴纸固定为：学识 `books`、人缘 `handshake`、体魄 `flexed-biceps`、灵感 `light-bulb`、阅历 `compass`、压力 `anxious-face-with-sweat`、存款 `money-bag`、GPA `hundred-points`、AI 角标 `sparkles`、未解锁 `red-question-mark`、点名 `megaphone`、季节 `fallen-leaf` / `snowflake` / `cherry-blossom` / `leaf-fluttering-in-wind`（这 14 个名字已在 1.2.6 版图标集里核实存在）。
 - `<Sticker>`：`<svg><use href>`，白色模切边用四向 `drop-shadow(0 0 0.75px #fff)` 叠加 + 一层 `--shadow-soft`。
 - AI 插画：按 C12 逐张生成原图到 `packages/web/art-src/`（不进构建），`packages/web/scripts/art.ts` 用 `sharp` 导出到 `src/assets/art/`。每张图在界面里先显示其贴纸色的纯色块，图到了再淡入，尺寸固定不抖动。全部插画合计 ≤ 3 MB。
-- 分享海报：`lib/share.ts` 用 `modern-screenshot` 的 `domToPng(node, { scale: 2 })` 把一块离屏的 540×720 档案节点导出成 1080×1440 PNG；节点底部一行小字是站点域名与种子。
+- 分享海报：`lib/share.ts` 在保存时才加载 `modern-screenshot`，用 `domToPng`（上下文 `scale: 2`）把一块离屏的 540×720 档案节点导出成 1080×1440 PNG；节点底部一行小字是站点域名与种子。
+- 标题页同步校验存档并显示「继续」，游戏模块在开局意图或空闲时加载；回到标题时优先读取已加载商店的内存进度。存档校验只依赖轻量注册表与 `content/reference-ids.ts`，事件、夜谈 ID 与正文的对应关系由测试校验。空闲预载仍会下载游戏代码，不减少进入首回合的总下载量。
 
 ## 技术架构
 

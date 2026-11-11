@@ -2,12 +2,18 @@ import { describe, expect, test } from "vite-plus/test";
 
 import { EVENTS, NIGHT_TOPICS } from "@/content";
 import { DESK_BUILTIN } from "@/content/desk";
+import { EVENT_IDS, NIGHT_TOPIC_IDS } from "@/content/reference-ids";
 
 import { playUntil } from "../bot";
 import { newRun } from "../engine";
 import { lastRun } from "../summary";
 import type { EventDef, RunState } from "../types";
 import { sanitizeMeta, validRun } from "../validate";
+
+test("save-validation IDs match authored content without importing its bodies", () => {
+  expect(Object.keys(EVENT_IDS).sort()).toEqual(EVENTS.map((event) => event.id).sort());
+  expect(Object.keys(NIGHT_TOPIC_IDS).sort()).toEqual(NIGHT_TOPICS.map((topic) => topic.id).sort());
+});
 
 const fresh = () =>
   newRun(

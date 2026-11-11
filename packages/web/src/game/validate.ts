@@ -1,21 +1,18 @@
-import {
-  BREAKS,
-  CARDS,
-  CLUBS,
-  COMBOS,
-  ENDINGS,
-  EVENT_BY_ID,
-  MAJORS,
-  NIGHT_TOPICS,
-  NPCS,
-  REGRETS,
-  STRATEGIES,
-  TALENTS,
-  TITLES,
-  TRACKS,
-} from "@/content";
+import { BREAKS } from "@/content/breaks";
+import { CARDS } from "@/content/cards";
+import { CLUBS } from "@/content/clubs";
+import { COMBOS } from "@/content/combos";
 import { deskText } from "@/content/desk";
+import { ENDINGS } from "@/content/endings";
+import { MAJORS } from "@/content/majors";
+import { NPCS } from "@/content/npcs";
+import { EVENT_IDS, NIGHT_TOPIC_IDS } from "@/content/reference-ids";
+import { REGRETS } from "@/content/regrets";
 import { SCENES } from "@/content/scenes";
+import { STRATEGIES } from "@/content/strategies";
+import { TALENTS } from "@/content/talents";
+import { TITLES } from "@/content/titles";
+import { TRACKS } from "@/content/tracks";
 
 import { ATTRS, BALANCE, SLOTS } from "./balance";
 import type { DeskMessage, MetaSnapshot, RunState } from "./types";
@@ -114,7 +111,7 @@ function effect(value: unknown): boolean {
     optional(value.setTrack, track) &&
     optional(value.setMajor, (id) => own(MAJORS, id)) &&
     optional(value.beat, (id) => npc(id) || own(CLUBS, id)) &&
-    optional(value.queue, (id) => own(EVENT_BY_ID, id)) &&
+    optional(value.queue, (id) => own(EVENT_IDS, id)) &&
     optional(value.when, condition) &&
     optional(value.then, (items) => array(items, effect)) &&
     optional(value.else, (items) => array(items, effect)) &&
@@ -209,7 +206,7 @@ export function validRun(state: RunState): boolean {
     ) &&
     array(value.history, (item) => record(item) && array(item.cards, card)) &&
     array(value.regrets, (id) => own(REGRETS, id)) &&
-    array(value.forcedQueue, (item) => record(item) && own(EVENT_BY_ID, item.id)) &&
+    array(value.forcedQueue, (item) => record(item) && own(EVENT_IDS, item.id)) &&
     record(value.meta) &&
     nullable(value.meta.lastRun, lastRun) &&
     array(value.meta.legacy, legacyPick) &&
@@ -218,8 +215,7 @@ export function validRun(state: RunState): boolean {
     nullable(value.deskNote, deskMessage) &&
     nullable(
       value.nightTalk,
-      (talk) =>
-        record(talk) && npc(talk.npc) && NIGHT_TOPICS.some((topic) => topic.id === talk.topic),
+      (talk) => record(talk) && npc(talk.npc) && own(NIGHT_TOPIC_IDS, talk.topic),
     ) &&
     nullable(
       value.finals,

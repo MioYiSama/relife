@@ -1,7 +1,7 @@
-import { createContext, destroyContext, domToPng } from "modern-screenshot";
-
 /** Export the supplied 540×720 poster as a 1080×1440 PNG. */
 export async function savePoster(node: HTMLElement, filename = "Re-LIFE.png"): Promise<void> {
+  // Keep the poster renderer out of ordinary title/play downloads.
+  const { createContext, destroyContext, domToPng } = await import("modern-screenshot");
   const document = node.ownerDocument;
   await document.fonts.ready;
   const context = await createContext(node, { scale: 2 });
