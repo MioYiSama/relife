@@ -12,7 +12,7 @@ import { api } from "@/lib/rpc";
 import { useGame } from "@/store/game";
 import { useMeta } from "@/store/meta";
 import { DailyBar, type Distribution } from "@/ui/ending/DailyBar";
-import { Drawer } from "@/ui/primitives";
+import { AlertDialog, Drawer } from "@/ui/primitives";
 import { Button, Sticker, useHotkeys } from "@/ui/primitives";
 
 export const Route = createFileRoute("/")({
@@ -45,6 +45,11 @@ const rain: { sticker: StickerId; x: number; bottom: number }[] = [
   { sticker: "compass", x: 8, bottom: 35 },
 ];
 
+interface StartIntent {
+  seed: string;
+  daily: boolean;
+}
+
 function TitlePage() {
   const navigate = useNavigate();
   const { seed } = Route.useSearch();
@@ -58,9 +63,23 @@ function TitlePage() {
   const [dailyOpen, setDailyOpen] = useState(false);
   const [dailyCounts, setDailyCounts] = useState<Distribution | null>(null);
   const [dailyError, setDailyError] = useState(false);
+  const hasResumableRun = saved !== null && saved.phase !== "ending";
+  const [pendingStart, setPendingStart] = useState<StartIntent | null>(null);
+  const resume = () => void navigate({ to: "/play" as never });
+  const executeStart = (intent: StartIntent) => {
+    start(intent.seed, intent.daily);
+    resume();
+  };
+  const requestStart = (intent: StartIntent) => {
+    if (hasResumableRun) {
+      setPendingStart(intent);
+    } else {
+      executeStart(intent);
+    }
+  };
   const openDaily = () => {
     if (!dailyEnding) {
-      enter(true);
+      requestStart({ seed: dailySeed(), daily: true });
       return;
     }
     setDailyOpen(true);
@@ -70,11 +89,12 @@ function TitlePage() {
       .then(setDailyCounts)
       .catch(() => setDailyError(true));
   };
-  const enter = (daily = false) => {
-    start(daily ? dailySeed() : (seed ?? crypto.randomUUID().slice(0, 8)), daily);
-    void navigate({ to: "/play" as never });
-  };
-  useHotkeys({ Enter: () => enter() });
+  const requestNormalStart = () =>
+    requestStart({ seed: seed ?? crypto.randomUUID().slice(0, 8), daily: false });
+  useHotkeys(
+    { Enter: () => (hasResumableRun ? resume() : requestNormalStart()) },
+    pendingStart === null && !dailyOpen,
+  );
   return (
     <div
       ref={bounds}
@@ -109,7 +129,11 @@ function TitlePage() {
             Re:LIFE
           </h1>
           <div className="pointer-events-auto mx-auto flex w-full max-w-72 flex-col gap-3">
-            <Button variant="primary" className="min-h-13 w-full text-lg" onClick={() => enter()}>
+            <Button
+              variant="primary"
+              className="min-h-13 w-full text-lg"
+              onClick={requestNormalStart}
+            >
               {seed ? "同款开局" : "入学"}
             </Button>
             <div className={`grid gap-2 ${saved ? "grid-cols-3" : "grid-cols-2"}`}>
@@ -121,10 +145,7 @@ function TitlePage() {
                 {dailyEnding ? <Sticker id={ENDINGS[dailyEnding].sticker} size={28} /> : "今日新生"}
               </Button>
               {saved && (
-                <Button
-                  className="px-2 text-sm"
-                  onClick={() => void navigate({ to: "/play" as never })}
-                >
+                <Button className="px-2 text-sm" onClick={resume}>
                   继续
                 </Button>
               )}
@@ -147,6 +168,21 @@ function TitlePage() {
           </div>
         </motion.div>
       </main>
+      <AlertDialog
+        open={pendingStart !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingStart(null);
+        }}
+        title="放弃现在这一局？"
+        confirmLabel="重新入学"
+        cancelLabel="再想想"
+        onConfirm={() => {
+          if (!pendingStart) return;
+          const intent = pendingStart;
+          setPendingStart(null);
+          executeStart(intent);
+        }}
+      />
       <Drawer open={dailyOpen} onOpenChange={setDailyOpen} title="今日新生">
         {dailyEnding && (
           <div className="bg-paper mb-6 flex items-center gap-4 rounded-lg p-5">

@@ -1,5 +1,6 @@
 export { Sticker, type StickerProps } from "./Sticker";
 export { Button, type ButtonProps } from "./Button";
+export { AlertDialog, type AlertDialogProps } from "./AlertDialog";
 export { Panel, RarityFrame, type PanelProps, type RarityFrameProps } from "./Panel";
 export { Tooltip, type TooltipProps } from "./Tooltip";
 export { Drawer, DrawerParts, type DrawerProps } from "./Drawer";
