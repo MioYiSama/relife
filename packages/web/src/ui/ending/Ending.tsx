@@ -3,9 +3,9 @@ import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
 import type { RunState } from "@/game/types";
-import { shanghaiDate } from "@/lib/date";
 import { api } from "@/lib/rpc";
 import { savePoster } from "@/lib/share";
+import { flushStats } from "@/lib/stats";
 import { useGame } from "@/store/game";
 import { useMeta } from "@/store/meta";
 import { Button, Sticker } from "@/ui/primitives";
@@ -16,34 +16,9 @@ import { Dossier } from "./Dossier";
 import { LegacyPick } from "./LegacyPick";
 import { Poster } from "./Poster";
 
-const submissions = new Map<string, Promise<{ all: Distribution; daily: Distribution | null }>>();
 function record(run: RunState) {
-  let request = submissions.get(run.runId);
-  if (request) return request;
-  const meta = useMeta.getState();
-  const date = run.seed.slice(6);
-  const firstDaily = run.daily && date === shanghaiDate() && !meta.dailyDone[date];
-  const recorded = meta.recordedRunIds.includes(run.runId);
-  meta.recordRun(run.dossier!, run);
-  request = recorded
-    ? Promise.all([
-        api.client.stats.get({ scope: "all" }),
-        run.daily ? api.client.stats.get({ scope: "daily" }) : Promise.resolve(null),
-      ]).then(([all, daily]) => ({ all, daily }))
-    : api.client.stats
-        .submit({
-          runId: run.runId,
-          clientId: meta.clientId,
-          endingId: run.dossier!.endingId,
-          daily: firstDaily,
-        })
-        .then(async (result) => ({
-          all: result.all,
-          daily:
-            result.daily ?? (run.daily ? await api.client.stats.get({ scope: "daily" }) : null),
-        }));
-  submissions.set(run.runId, request);
-  return request;
+  useMeta.getState().recordRun(run.dossier!, run);
+  return flushStats().then((results) => results.get(run.runId));
 }
 
 export function Ending() {
@@ -63,9 +38,18 @@ function EndingPage({ run }: { run: RunState }) {
   const [notice, setNotice] = useState("");
   useEffect(() => {
     let active = true;
+    const loadCount = async (scope: "all" | "daily", available?: Distribution | null) => {
+      try {
+        const value = available ?? (await api.client.stats.get({ scope }));
+        if (active) setCounts((current) => ({ ...current, [scope]: value }));
+      } catch {
+        /* Each scope can remain unknown without discarding the other. */
+      }
+    };
     void record(run)
       .then((result) => {
-        if (active) setCounts(result);
+        void loadCount("all", result?.all);
+        if (run.daily) void loadCount("daily", result?.daily);
       })
       .catch(() => {
         /* Offline runs still keep the full dossier. */
