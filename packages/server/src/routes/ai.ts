@@ -2,48 +2,13 @@ import { eventIterator } from "@orpc/server";
 import { z } from "zod";
 
 import { base } from "../base.ts";
+import { bioSchema, briefSchema } from "../lib/ai-input.ts";
 import { allowAi } from "../lib/limit.ts";
 import { llm, llmConfig, type Message } from "../lib/llm.ts";
 import { BIO_SYSTEM, CHAT_SYSTEM, SEMESTER_SYSTEM, fillPrompt } from "../lib/prompts.ts";
-import { AI_LIMITS, ATTR_IDS, NPCS, SCENE_IDS, type BioInput, type Brief } from "../shared.ts";
+import { AI_LIMITS, ATTR_IDS, NPCS, SCENE_IDS } from "../shared.ts";
 
 const npcId = z.enum(Object.keys(NPCS) as [keyof typeof NPCS, ...(keyof typeof NPCS)[]]);
-const briefShape = {
-  name: z.string().min(1),
-  major: z.string().min(1),
-  sem: z.int().min(0).max(8),
-  talents: z.array(z.string()),
-  attrs: z.object({
-    xueshi: z.number(),
-    renyuan: z.number(),
-    tipo: z.number(),
-    linggan: z.number(),
-    yueli: z.number(),
-  }),
-  stress: z.number(),
-  money: z.number(),
-  gpa: z.number(),
-  track: z.string().nullable(),
-  clubs: z.array(z.string()),
-  npcs: z.array(z.object({ id: npcId, name: z.string(), affinity: z.number() })),
-  recent: z.array(z.string().max(40)).max(8),
-  regrets: z.array(z.string()),
-};
-const briefSchema = z
-  .object(briefShape)
-  .refine((brief: Brief) => JSON.stringify(brief).length <= 2000);
-const bioSchema = z
-  .object({
-    ...briefShape,
-    ending: z.object({ name: z.string(), subtitle: z.string() }),
-    titles: z.array(z.string()),
-    npcLines: z.array(z.string()),
-    log: z.array(z.string()).max(30),
-  })
-  .refine(
-    ({ ending: _ending, titles: _titles, npcLines: _npcLines, log: _log, ...brief }: BioInput) =>
-      JSON.stringify(brief).length <= 2000,
-  );
 const identity = { clientId: z.uuid(), runId: z.uuid() };
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 type AttrId = (typeof ATTR_IDS)[number];
@@ -145,7 +110,7 @@ const semesterSchema = z.object({
   }),
 });
 const chatSchema = z.object({
-  reply: z.string().min(1).max(80),
+  reply: clip(80).pipe(z.string().min(1)),
   verdict: z
     .object({
       affinity: z.int().transform((value) => clamp(value, -5, 10)),

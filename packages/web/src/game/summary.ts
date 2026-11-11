@@ -1,4 +1,4 @@
-import type { BioInput, Brief } from "@relife/server/shared";
+import { BIO_LIMITS, BRIEF_LIMITS, type BioInput, type Brief } from "@relife/server/shared";
 
 import { CLUBS } from "@/content/clubs";
 import { ENDINGS } from "@/content/endings";
@@ -94,26 +94,39 @@ export function wrappedData(state: RunState): WrappedData {
 export function brief(state: RunState): Brief {
   const limits = BALANCE.outcomes.summary;
   const result: Brief = {
-    name: state.name,
-    major: MAJORS[state.majorId].name,
+    name: state.name.slice(0, BRIEF_LIMITS.name),
+    major: MAJORS[state.majorId].name.slice(0, BRIEF_LIMITS.major),
     sem: state.sem,
-    talents: state.talents.map((id) => TALENTS[id].name),
+    talents: state.talents
+      .slice(0, BRIEF_LIMITS.talents)
+      .map((id) => TALENTS[id].name.slice(0, BRIEF_LIMITS.talent)),
     attrs: { ...state.attrs },
     stress: state.stress,
     money: state.money,
     gpa: gpa(state),
-    track: state.track ? TRACK_NAMES[state.track] : null,
-    clubs: state.clubs.map((club) => CLUBS[club.id].name),
+    track: state.track ? TRACK_NAMES[state.track].slice(0, BRIEF_LIMITS.track) : null,
+    clubs: state.clubs
+      .slice(0, BRIEF_LIMITS.clubs)
+      .map((club) => CLUBS[club.id].name.slice(0, BRIEF_LIMITS.club)),
     npcs: (Object.keys(state.npcs) as NpcId[])
       .filter((id) => state.npcs[id].met)
-      .map((id) => ({ id, name: NPCS[id].name, affinity: state.npcs[id].affinity })),
+      .slice(0, BRIEF_LIMITS.npcs)
+      .map((id) => ({
+        id,
+        name: NPCS[id].name.slice(0, BRIEF_LIMITS.npcName),
+        affinity: state.npcs[id].affinity,
+      })),
     recent: state.log
-      .slice(-limits.recent)
-      .map((entry) => fill(entry.text, state).slice(0, limits.recentChars)),
-    regrets: state.regrets.map((id) => REGRETS[id].text),
+      .slice(-Math.min(limits.recent, BRIEF_LIMITS.recentCount))
+      .map((entry) =>
+        fill(entry.text, state).slice(0, Math.min(limits.recentChars, BRIEF_LIMITS.recent)),
+      ),
+    regrets: state.regrets
+      .slice(0, BRIEF_LIMITS.regrets)
+      .map((id) => REGRETS[id].text.slice(0, BRIEF_LIMITS.regret)),
   };
   // The fixed fields fit within the wire limit; discard the oldest optional context first.
-  while (result.recent.length > 0 && JSON.stringify(result).length > limits.briefChars)
+  while (result.recent.length > 0 && JSON.stringify(result).length > BRIEF_LIMITS.chars)
     result.recent.shift();
   return result;
 }
@@ -125,10 +138,19 @@ export function bioInput(
   const ending = ENDINGS[dossier.endingId];
   return {
     ...brief(state),
-    ending: { name: ending.name, subtitle: ending.subtitle },
-    titles: dossier.titles.map((id) => TITLES[id].name),
-    npcLines: dossier.npcLines.map(({ npc, tier }) => fill(NPCS[npc].endLines[tier], state)),
-    log: state.log.slice(-BALANCE.outcomes.summary.log).map((entry) => fill(entry.text, state)),
+    ending: {
+      name: ending.name.slice(0, BIO_LIMITS.endingName),
+      subtitle: ending.subtitle.slice(0, BIO_LIMITS.endingSubtitle),
+    },
+    titles: dossier.titles
+      .slice(0, BIO_LIMITS.titles)
+      .map((id) => TITLES[id].name.slice(0, BIO_LIMITS.title)),
+    npcLines: dossier.npcLines
+      .slice(0, BIO_LIMITS.npcLines)
+      .map(({ npc, tier }) => fill(NPCS[npc].endLines[tier], state).slice(0, BIO_LIMITS.npcLine)),
+    log: state.log
+      .slice(-Math.min(BALANCE.outcomes.summary.log, BIO_LIMITS.log))
+      .map((entry) => fill(entry.text, state).slice(0, BIO_LIMITS.logLine)),
   };
 }
 

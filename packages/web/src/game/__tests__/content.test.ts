@@ -1,3 +1,11 @@
+import {
+  DESK_TEMPLATE_SLOTS,
+  DESK_WORD_COUNTS,
+  ENDING_IDS,
+  MAJOR_IDS,
+} from "@relife/server/shared";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vite-plus/test";
 
 import {
@@ -7,10 +15,14 @@ import {
   NIGHT_TOPICS,
   validateContent,
 } from "@/content";
+import { DESK_BUILTIN, DESK_TEMPLATES, DESK_WORDS, deskText } from "@/content/desk";
+import { ENDINGS } from "@/content/endings";
 import crises, { getRetakeEvent } from "@/content/events/crisis";
 import milestones, { getFirstResultText, getTrackMilestone } from "@/content/events/milestone";
+import { MAJORS } from "@/content/majors";
 import { BALANCE } from "@/game/balance";
 import type { Effect, EventDef, TrackId } from "@/game/types";
+import { DailyBar } from "@/ui/ending/DailyBar";
 
 function fixture(id = "test_content"): EventDef {
   return {
@@ -42,6 +54,113 @@ function localErrors(event: EventDef): string[] {
     (error) => error.startsWith(`${event.id}:`) || error.startsWith(`${event.id}.`),
   );
 }
+
+describe("shared wire registries", () => {
+  test("preserves the exact authored ending and major order and cardinality", () => {
+    expect(ENDING_IDS).toHaveLength(53);
+    expect(MAJOR_IDS).toHaveLength(12);
+    expect(Object.keys(ENDINGS)).toEqual(ENDING_IDS);
+    expect(Object.keys(MAJORS)).toEqual(MAJOR_IDS);
+  });
+
+  test("keeps every desk template slot and word count aligned with the server", () => {
+    expect(DESK_TEMPLATE_SLOTS).toEqual([
+      ["N", "N"],
+      ["V", "V"],
+      ["N", "N"],
+      ["V"],
+      ["V"],
+      ["T", "V"],
+      ["N", "N"],
+      ["V"],
+      ["V"],
+      ["N"],
+      ["N", "N"],
+      ["N"],
+    ]);
+    expect(DESK_TEMPLATES).toHaveLength(12);
+    expect(
+      DESK_TEMPLATES.map((template) =>
+        [...template.matchAll(/\{([NVT])\}/g)].map((match) => match[1]),
+      ),
+    ).toEqual(DESK_TEMPLATE_SLOTS);
+    expect(DESK_WORD_COUNTS).toEqual({ N: 30, V: 30, T: 8 });
+    expect(
+      Object.fromEntries(Object.entries(DESK_WORDS).map(([kind, words]) => [kind, words.length])),
+    ).toEqual(DESK_WORD_COUNTS);
+  });
+});
+
+describe("desk text wire boundary", () => {
+  test("renders all 30 builtins without unresolved words", () => {
+    expect(DESK_BUILTIN).toHaveLength(30);
+    for (const message of DESK_BUILTIN) {
+      const text = deskText(message);
+      expect(text).not.toBeNull();
+      expect(text).not.toMatch(/undefined|\{[NVT]\}/);
+    }
+  });
+
+  test.each([
+    [12, [0]],
+    [-1, [0]],
+    [0.5, [0]],
+    [NaN, [0]],
+    [Infinity, [0]],
+    [0, []],
+    [0, [0]],
+    [0, [0, 0, 0]],
+    [3, [0, 0]],
+    [0, [-1, 0]],
+    [0, [0, 0.5]],
+    [0, [NaN, 0]],
+    [0, [0, Infinity]],
+    [0, [-Infinity, 0]],
+    [0, [30, 0]],
+    [1, [0, 30]],
+    [5, [8, 0]],
+    [5, [0, 30]],
+  ] as [number, number[]][])(
+    "rejects malformed stored template %s with words %j",
+    (templateId, words) => {
+      expect(deskText({ ...DESK_BUILTIN[0]!, templateId, words })).toBeNull();
+    },
+  );
+
+  test("renders zero and upper-bound indices for every template, including TV", () => {
+    for (const [templateId, slots] of DESK_TEMPLATE_SLOTS.entries()) {
+      for (const words of [slots.map(() => 0), slots.map((kind) => DESK_WORD_COUNTS[kind] - 1)]) {
+        const text = deskText({ ...DESK_BUILTIN[0]!, templateId, words });
+        expect(text).not.toBeNull();
+        expect(text).not.toMatch(/undefined|\{[NVT]\}/);
+        let index = 0;
+        expect(text).toBe(
+          DESK_TEMPLATES[templateId]!.replace(
+            /\{([NVT])\}/g,
+            (_, kind: keyof typeof DESK_WORDS) => DESK_WORDS[kind][words[index++]!]!,
+          ),
+        );
+      }
+    }
+  });
+});
+
+test("DailyBar ignores polluted own statistics keys without rendering or crashing", () => {
+  const counts = Object.fromEntries([
+    ["_total", 2],
+    ["ordinary", 2],
+    ["__proto__", 901],
+    ["constructor", 902],
+    ["unknown", 903],
+  ]);
+  expect(Object.hasOwn(counts, "__proto__")).toBe(true);
+  const markup = renderToStaticMarkup(createElement(DailyBar, { counts }));
+  expect(markup).toContain(`aria-label="${ENDINGS.ordinary.name} 2\u4eba"`);
+  expect(markup).toContain(`>${ENDINGS.ordinary.name}</span>`);
+  expect(markup).toContain("width:100%");
+  expect(markup).not.toMatch(/__proto__|constructor|unknown|undefined|901|902|903/);
+  expect(markup.match(/tabular-nums/g)).toHaveLength(1);
+});
 
 describe("content registry", () => {
   test("satisfies every M3.2 validation rule", () => {

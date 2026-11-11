@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { COMBOS } from "@/content/combos";
-import { DESK_TEMPLATES, DESK_WORDS } from "@/content/desk";
+import { deskText } from "@/content/desk";
 import type { Delta, DeskMessage, ResolveStep } from "@/game/types";
 import { api } from "@/lib/rpc";
 import { sfx } from "@/lib/sfx";
@@ -14,14 +14,6 @@ import { Button, EffectChips, STAT_VISUALS, Sticker } from "@/ui/primitives";
 import { Timetable } from "./Board";
 
 import "./board.css";
-
-function deskText(message: DeskMessage): string {
-  let word = 0;
-  return DESK_TEMPLATES[message.templateId]!.replace(
-    /\{([NVT])\}/g,
-    (_, kind: "N" | "V" | "T") => DESK_WORDS[kind][message.words[word++]!]!,
-  );
-}
 
 interface Flight {
   x: number;
@@ -71,7 +63,7 @@ function FlyingDelta({ delta, step, index }: { delta: Delta; step: ResolveStep; 
   );
 }
 
-function DeskNote({ note }: { note: DeskMessage }) {
+function DeskNote({ note, text }: { note: DeskMessage; text: string }) {
   const liked = useMeta((state) => state.deskLiked.includes(note.id));
   const seeDesk = useMeta((state) => state.seeDesk);
   const [likes, setLikes] = useState(note.likes);
@@ -97,7 +89,7 @@ function DeskNote({ note }: { note: DeskMessage }) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
     >
-      <blockquote>{deskText(note)}</blockquote>
+      <blockquote>{text}</blockquote>
       <div className="week-desk-like">
         <Button
           aria-label={liked ? "已经加一" : "给这条留言加一"}
@@ -133,6 +125,7 @@ export function Resolve() {
     sfx(active.kind === "combo" ? "combo" : active.caught ? "lose" : "tick");
   }, [active, cursor]);
   if (!run) return null;
+  const noteText = run.deskNote ? deskText(run.deskNote) : null;
   const shownCombos = steps
     .slice(0, Math.min(steps.length, cursor + 1))
     .filter((step) => step.kind === "combo");
@@ -205,7 +198,9 @@ export function Resolve() {
           </motion.div>
         ))}
       </div>
-      {complete && run.deskNote && <DeskNote key={run.deskNote.id} note={run.deskNote} />}
+      {complete && run.deskNote && noteText !== null && (
+        <DeskNote key={run.deskNote.id} note={run.deskNote} text={noteText} />
+      )}
       <div className="week-resolve-actions">
         <Button variant="primary" data-primary onClick={advance}>
           {complete ? "继续" : "跳过"}

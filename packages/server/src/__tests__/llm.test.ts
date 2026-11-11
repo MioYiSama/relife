@@ -62,10 +62,28 @@ describe("OpenAI-compatible transport", () => {
     await expect(llm.json(request)).rejects.toThrow("Model request failed");
   });
 
-  test.each(["LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL"])(
-    "missing %s is unconfigured",
-    (missing) => {
-      expect(llmConfig((name) => (name === missing ? undefined : "configured"))).toBeNull();
-    },
-  );
+  test("configuration normalizes padded URL, key and model", () => {
+    const values: Record<string, string> = {
+      LLM_BASE_URL: " \thttps://example.invalid/v1/\n",
+      LLM_API_KEY: " \tsecret\n",
+      LLM_MODEL: " \tchosen-model\n",
+    };
+    const env = vi.fn((name: string) => values[name]);
+    expect(llmConfig(env)).toEqual({
+      baseUrl: "https://example.invalid/v1/",
+      apiKey: "secret",
+      model: "chosen-model",
+    });
+    expect(env.mock.calls).toEqual([["LLM_BASE_URL"], ["LLM_API_KEY"], ["LLM_MODEL"]]);
+  });
+
+  describe.each(["LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL"])("%s configuration", (variable) => {
+    test.each([
+      { kind: "missing", value: undefined },
+      { kind: "empty", value: "" },
+      { kind: "whitespace-only", value: " \t\r\n " },
+    ])("$kind is unconfigured", ({ value }) => {
+      expect(llmConfig((name) => (name === variable ? value : "configured"))).toBeNull();
+    });
+  });
 });

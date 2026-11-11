@@ -12,10 +12,10 @@ export interface Llm {
 }
 
 export function llmConfig(env: (name: string) => string | undefined): LlmConfig | null {
-  const baseUrl = env("LLM_BASE_URL");
-  const apiKey = env("LLM_API_KEY");
-  const model = env("LLM_MODEL");
-  return baseUrl?.trim() && apiKey?.trim() && model?.trim() ? { baseUrl, apiKey, model } : null;
+  const baseUrl = env("LLM_BASE_URL")?.trim();
+  const apiKey = env("LLM_API_KEY")?.trim();
+  const model = env("LLM_MODEL")?.trim();
+  return baseUrl && apiKey && model ? { baseUrl, apiKey, model } : null;
 }
 
 async function requestUpstream(request: LlmRequest, stream: boolean): Promise<Response> {

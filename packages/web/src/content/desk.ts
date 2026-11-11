@@ -1,4 +1,29 @@
+import { DESK_TEMPLATE_SLOTS, DESK_WORD_COUNTS } from "@relife/server/shared";
+
 import type { DeskMessage } from "@/game/types";
+
+export function deskText(message: DeskMessage): string | null {
+  if (!Number.isInteger(message.templateId) || message.templateId < 0) return null;
+  const slots = DESK_TEMPLATE_SLOTS[message.templateId];
+  const template = DESK_TEMPLATES[message.templateId];
+  if (!slots || template === undefined || message.words.length !== slots.length) return null;
+  const words: string[] = [];
+  for (const [slot, kind] of slots.entries()) {
+    const index = message.words[slot];
+    if (
+      index === undefined ||
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= DESK_WORD_COUNTS[kind]
+    )
+      return null;
+    const word = DESK_WORDS[kind][index];
+    if (word === undefined) return null;
+    words.push(word);
+  }
+  let slot = 0;
+  return template.replace(/\{([NVT])\}/g, () => words[slot++]!);
+}
 
 export const DESK_TEMPLATES: string[] = [
   "{N}的尽头是{N}",

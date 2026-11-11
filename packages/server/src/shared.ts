@@ -57,8 +57,121 @@ export interface BioInput extends Brief {
   log: string[];
 }
 
-export const DESK_TEMPLATE_COUNT = 12;
-export const DESK_WORD_MAX = 63;
+export const ENDING_IDS = [
+  "loop_awake",
+  "lottery",
+  "dropout_founder",
+  "dropout_fail",
+  "expelled",
+  "delayed",
+  "paper_star",
+  "canteen_partner",
+  "band_debut",
+  "esports_pro",
+  "influencer",
+  "novelist",
+  "standup",
+  "indie_dev",
+  "cat_guardian",
+  "soldier",
+  "teach_west",
+  "follow_love",
+  "inherit",
+  "milk_tea",
+  "counselor",
+  "phd_direct",
+  "baoyan_top",
+  "baoyan_home",
+  "baoyan_edge",
+  "kaoyan_top",
+  "kaoyan_ok",
+  "kaoyan_adjust",
+  "kaoyan_again",
+  "med_plus_one",
+  "bio_to_code",
+  "offer_bigtech",
+  "freelance",
+  "soe",
+  "offer_good",
+  "civil_run",
+  "offer_small",
+  "unemployed",
+  "gongwu_xuandiao",
+  "gongwu_ok",
+  "shiye",
+  "gongwu_again",
+  "abroad_top",
+  "abroad_ok",
+  "abroad_water",
+  "abroad_scam",
+  "gap_year",
+  "startup_funded",
+  "startup_alive",
+  "startup_debt",
+  "lying_flat",
+  "late_bloomer",
+  "ordinary",
+] as const;
+
+export const MAJOR_IDS = [
+  "cs",
+  "med",
+  "chinese",
+  "finance",
+  "civil",
+  "design",
+  "law",
+  "math",
+  "journalism",
+  "bio",
+  "edu",
+  "philosophy",
+] as const;
+
+export const DESK_WORD_COUNTS = { N: 30, V: 30, T: 8 } as const;
+export const DESK_TEMPLATE_SLOTS = [
+  ["N", "N"],
+  ["V", "V"],
+  ["N", "N"],
+  ["V"],
+  ["V"],
+  ["T", "V"],
+  ["N", "N"],
+  ["V"],
+  ["V"],
+  ["N"],
+  ["N", "N"],
+  ["N"],
+] as const;
+
+// String limits count UTF-16 units; collection limits count entries.
+export const BRIEF_LIMITS = {
+  name: 16,
+  major: 12,
+  talent: 12,
+  track: 12,
+  club: 12,
+  npcName: 8,
+  recent: 40,
+  regret: 24,
+  talents: 8,
+  clubs: 10,
+  npcs: 10,
+  recentCount: 8,
+  regrets: 4,
+  chars: 2000,
+} as const;
+
+export const BIO_LIMITS = {
+  endingName: 24,
+  endingSubtitle: 32,
+  title: 16,
+  npcLine: 64,
+  logLine: 48,
+  titles: 4,
+  npcLines: 10,
+  log: 30,
+} as const;
 
 export const AI_LIMITS = {
   attr: 6,
@@ -69,5 +182,3 @@ export const AI_LIMITS = {
   messageMax: 60,
   daily: { semester: 16, chat: 40, bio: 6, global: 4000 },
 } as const;
-
-export const ENDING_ID_RE = /^[a-z0-9_]{2,40}$/;

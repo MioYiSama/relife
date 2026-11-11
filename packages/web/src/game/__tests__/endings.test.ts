@@ -1,9 +1,22 @@
+import { BIO_LIMITS, BRIEF_LIMITS, type BioInput } from "@relife/server/shared";
 import { describe, expect, test } from "vite-plus/test";
 
+import { CLUBS } from "@/content/clubs";
 import { ENDINGS } from "@/content/endings";
+import { MAJORS } from "@/content/majors";
+import { NPCS } from "@/content/npcs";
+import { REGRETS } from "@/content/regrets";
+import { TALENTS } from "@/content/talents";
+import { TITLES } from "@/content/titles";
+import { TRACKS } from "@/content/tracks";
 
+import { bioSchema, briefSchema } from "../../../../server/src/lib/ai-input.ts";
+import { BALANCE, gpa } from "../balance";
+import { playUntil, type Policy } from "../bot";
 import { endingId, evaluateEnding } from "../endings";
-import { newRun } from "../engine";
+import { newRun, reduce } from "../engine";
+import { applyLegacy, legacySlots } from "../legacy";
+import { REGRET_ORDER } from "../regrets";
 import {
   bioInput,
   brief,
@@ -13,7 +26,17 @@ import {
   turnLabel,
   wrappedData,
 } from "../summary";
-import type { AttrId, EndingId, MajorId, RunState, Tier, TrackId } from "../types";
+import type {
+  AttrId,
+  Dossier,
+  EndingId,
+  MajorId,
+  MetaSnapshot,
+  NpcId,
+  RunState,
+  Tier,
+  TrackId,
+} from "../types";
 
 function base(): RunState {
   const state = newRun(
@@ -36,6 +59,100 @@ function base(): RunState {
   for (const npc of Object.values(state.npcs))
     Object.assign(npc, { met: true, affinity: 50, beat: 0 });
   return state;
+}
+
+const CONTRACT_META: MetaSnapshot = {
+  runs: 4,
+  lastRun: null,
+  legacy: [
+    { kind: "talent", id: "wenyi" },
+    { kind: "talent", id: "jianshi" },
+    { kind: "talent", id: "zaoqi" },
+  ],
+  regretsResolved: 8,
+};
+
+/** Select gameplay facts, without any wire clipping that could conceal content drift. */
+function rawSelectedInput(state: RunState, dossier: Dossier): BioInput {
+  const ending = ENDINGS[dossier.endingId];
+  return {
+    name: state.name,
+    major: MAJORS[state.majorId].name,
+    sem: state.sem,
+    talents: state.talents.map((id) => TALENTS[id].name),
+    attrs: { ...state.attrs },
+    stress: state.stress,
+    money: state.money,
+    gpa: gpa(state),
+    track: state.track ? TRACKS[state.track].name : null,
+    clubs: state.clubs.map(({ id }) => CLUBS[id].name),
+    npcs: (Object.keys(state.npcs) as NpcId[])
+      .filter((id) => state.npcs[id].met)
+      .map((id) => ({ id, name: NPCS[id].name, affinity: state.npcs[id].affinity })),
+    recent: state.log.slice(-BALANCE.outcomes.summary.recent).map(({ text }) => fill(text, state)),
+    regrets: state.regrets.map((id) => REGRETS[id].text),
+    ending: { name: ending.name, subtitle: ending.subtitle },
+    titles: dossier.titles.map((id) => TITLES[id].name),
+    npcLines: dossier.npcLines.map(({ npc, tier }) => fill(NPCS[npc].endLines[tier], state)),
+    log: state.log.slice(-BALANCE.outcomes.summary.log).map(({ text }) => fill(text, state)),
+  };
+}
+
+function expectRawWithinLimits(raw: BioInput): void {
+  const strings = (values: string[], cap: number) => {
+    for (const value of values)
+      expect(value.length, JSON.stringify(value)).toBeLessThanOrEqual(cap);
+  };
+  strings([raw.name], BRIEF_LIMITS.name);
+  strings([raw.major], BRIEF_LIMITS.major);
+  strings(raw.talents, BRIEF_LIMITS.talent);
+  strings(raw.track === null ? [] : [raw.track], BRIEF_LIMITS.track);
+  strings(raw.clubs, BRIEF_LIMITS.club);
+  strings(
+    raw.npcs.map(({ name }) => name),
+    BRIEF_LIMITS.npcName,
+  );
+  strings(raw.recent, BRIEF_LIMITS.recent);
+  strings(raw.regrets, BRIEF_LIMITS.regret);
+  strings([raw.ending.name], BIO_LIMITS.endingName);
+  strings([raw.ending.subtitle], BIO_LIMITS.endingSubtitle);
+  strings(raw.titles, BIO_LIMITS.title);
+  strings(raw.npcLines, BIO_LIMITS.npcLine);
+  strings(raw.log, BIO_LIMITS.logLine);
+  expect(raw.talents.length).toBeLessThanOrEqual(BRIEF_LIMITS.talents);
+  expect(raw.clubs.length).toBeLessThanOrEqual(BRIEF_LIMITS.clubs);
+  expect(raw.npcs.length).toBeLessThanOrEqual(BRIEF_LIMITS.npcs);
+  expect(raw.recent.length).toBeLessThanOrEqual(BRIEF_LIMITS.recentCount);
+  expect(raw.regrets.length).toBeLessThanOrEqual(BRIEF_LIMITS.regrets);
+  expect(raw.titles.length).toBeLessThanOrEqual(BIO_LIMITS.titles);
+  expect(raw.npcLines.length).toBeLessThanOrEqual(BIO_LIMITS.npcLines);
+  expect(raw.log.length).toBeLessThanOrEqual(BIO_LIMITS.log);
+  const fixed = {
+    ...raw,
+    recent: [],
+    ending: undefined,
+    titles: undefined,
+    npcLines: undefined,
+    log: undefined,
+  };
+  expect(JSON.stringify(fixed).length).toBeLessThanOrEqual(BRIEF_LIMITS.chars);
+}
+
+function expectUnclippedInput(state: RunState, dossier: Dossier): BioInput {
+  const before = JSON.stringify({ state, dossier });
+  const raw = rawSelectedInput(state, dossier);
+  // Check raw selected facts first: normalization must never hide a legitimate-limit mismatch.
+  expectRawWithinLimits(raw);
+  const input = bioInput(state, dossier);
+  expect(input).toEqual({
+    ...raw,
+    recent: raw.recent.slice(raw.recent.length - input.recent.length),
+  });
+  expect(briefSchema.parse(brief(state))).toEqual(brief(state));
+  expect(bioSchema.parse(input)).toEqual(input);
+  expect(JSON.parse(JSON.stringify(input))).toEqual(input);
+  expect(JSON.stringify({ state, dossier })).toBe(before);
+  return input;
 }
 
 type EndingCase = {
@@ -252,6 +369,217 @@ describe("C9 exact priority", () => {
   });
 });
 
+describe("summary wire contract", () => {
+  test("preserves six astral characters, all NPCs/clubs and six talents including three inherited", () => {
+    let state = base();
+    state = reduce(state, { t: "setName", name: "\u{1f680}".repeat(6) });
+    expect(Array.from(state.name)).toHaveLength(6);
+    expect(state.name).toHaveLength(12);
+    state.meta = structuredClone(CONTRACT_META);
+    expect(legacySlots(state.meta.regretsResolved)).toBe(3);
+    state.talents = ["zuotijia", "zilaishu", "tiyusheng"];
+    applyLegacy(state);
+    expect(state.talents).toHaveLength(6);
+    state.clubs = Object.values(CLUBS).map(({ id }) => ({ id, beat: 3 }));
+    state.regrets = ["no_fail", "sea"];
+    state.track = "startup";
+    const input = expectUnclippedInput(state, evaluateEnding(state));
+    expect(input.name).toBe(state.name);
+    expect(input.talents).toEqual(state.talents.map((id) => TALENTS[id].name));
+    expect(input.npcs).toHaveLength(10);
+    expect(input.clubs).toHaveLength(10);
+    expect(input.track).toBe(TRACKS.startup.name);
+    for (const track of Object.keys(TRACKS) as TrackId[]) {
+      state.track = track;
+      expect(expectUnclippedInput(state, evaluateEnding(state)).track).toBe(TRACKS[track].name);
+    }
+    state.track = null;
+    expect(expectUnclippedInput(state, evaluateEnding(state)).track).toBeNull();
+  });
+
+  test("preserves every authored ending, title and NPC line tier, including the longest strings", () => {
+    const state = base();
+    const dossier = evaluateEnding(state);
+    expect(Math.max(...Object.values(ENDINGS).map(({ name }) => name.length))).toBe(11);
+    expect(Math.max(...Object.values(ENDINGS).map(({ subtitle }) => subtitle.length))).toBe(11);
+    expect(Math.max(...Object.values(TITLES).map(({ name }) => name.length))).toBe(6);
+    expect(
+      Math.max(
+        ...Object.values(NPCS).flatMap(({ endLines }) => endLines.map((line) => line.length)),
+      ),
+    ).toBe(28);
+    for (const ending of Object.values(ENDINGS)) {
+      const input = expectUnclippedInput(state, { ...dossier, endingId: ending.id });
+      expect(input.ending).toEqual({ name: ending.name, subtitle: ending.subtitle });
+    }
+    for (const title of Object.values(TITLES)) {
+      expect(expectUnclippedInput(state, { ...dossier, titles: [title.id] }).titles).toEqual([
+        title.name,
+      ]);
+    }
+    for (const tier of [0, 1, 2, 3] as const) {
+      const npcLines = Object.values(NPCS).map(({ id }) => ({ npc: id, tier }));
+      expect(expectUnclippedInput(state, { ...dossier, npcLines }).npcLines).toEqual(
+        Object.values(NPCS).map(({ endLines }) => fill(endLines[tier], state)),
+      );
+    }
+    for (const major of Object.values(MAJORS)) {
+      state.majorId = major.id;
+      expect(expectUnclippedInput(state, dossier).major).toBe(major.name);
+    }
+    for (const talent of Object.values(TALENTS)) {
+      state.talents = [talent.id];
+      expect(expectUnclippedInput(state, dossier).talents).toEqual([talent.name]);
+    }
+    for (const id of REGRET_ORDER) {
+      state.regrets = [id];
+      expect(expectUnclippedInput(state, dossier).regrets).toEqual([REGRETS[id].text]);
+    }
+  });
+
+  test.each([0, 1])("clips synthetic name and expanded recent/log strings at cap + %i", (extra) => {
+    const state = base();
+    state.name = "n".repeat(BRIEF_LIMITS.name + extra);
+    state.log = [
+      {
+        sem: 0,
+        turn: 0,
+        sticker: "books",
+        text: `${"r".repeat(BRIEF_LIMITS.recent - state.name.length + extra)}{name}`,
+      },
+    ];
+    const before = JSON.stringify(state);
+    const input = brief(state);
+    expect(input.name).toBe(state.name.slice(0, BRIEF_LIMITS.name));
+    expect(input.recent).toEqual([fill(state.log[0]!.text, state).slice(0, BRIEF_LIMITS.recent)]);
+    expect(briefSchema.parse(input)).toEqual(input);
+    expect(JSON.stringify(state)).toBe(before);
+    state.log[0]!.text = `${"l".repeat(BIO_LIMITS.logLine - state.name.length + extra)}{name}`;
+    const bioBefore = JSON.stringify(state);
+    const bio = bioInput(state);
+    expect(bio.log).toEqual([fill(state.log[0]!.text, state).slice(0, BIO_LIMITS.logLine)]);
+    expect(bioSchema.parse(bio)).toEqual(bio);
+    expect(JSON.stringify(state)).toBe(bioBefore);
+  });
+
+  test("clips cap-plus-one registry text, including filled NPC lines, without mutating the dossier", () => {
+    const state = base();
+    state.talents = ["wenyi"];
+    state.clubs = [{ id: "band", beat: 0 }];
+    state.regrets = ["sea"];
+    const dossier = evaluateEnding(state);
+    dossier.endingId = "ordinary";
+    dossier.titles = ["zao8"];
+    dossier.npcLines = [{ npc: "ziheng", tier: 0 }];
+    const restores: (() => void)[] = [];
+    function patch<T, K extends keyof T>(target: T, key: K, value: T[K]): void {
+      const original = target[key];
+      restores.push(() => {
+        target[key] = original;
+      });
+      target[key] = value;
+    }
+    const over = (cap: number) => "x".repeat(cap + 1);
+    try {
+      patch(MAJORS.cs, "name", over(BRIEF_LIMITS.major));
+      patch(TALENTS.wenyi, "name", over(BRIEF_LIMITS.talent));
+      patch(CLUBS.band, "name", over(BRIEF_LIMITS.club));
+      patch(NPCS.ziheng, "name", over(BRIEF_LIMITS.npcName));
+      patch(REGRETS.sea, "text", over(BRIEF_LIMITS.regret));
+      patch(ENDINGS.ordinary, "name", over(BIO_LIMITS.endingName));
+      patch(ENDINGS.ordinary, "subtitle", over(BIO_LIMITS.endingSubtitle));
+      patch(TITLES.zao8, "name", over(BIO_LIMITS.title));
+      patch(
+        NPCS.ziheng.endLines,
+        0,
+        `${"x".repeat(BIO_LIMITS.npcLine - state.name.length + 1)}{name}`,
+      );
+      const before = JSON.stringify({ state, dossier });
+      const input = brief(state);
+      expect(input.major).toBe("x".repeat(BRIEF_LIMITS.major));
+      expect(input.talents).toEqual(["x".repeat(BRIEF_LIMITS.talent)]);
+      expect(input.clubs).toEqual(["x".repeat(BRIEF_LIMITS.club)]);
+      expect(input.npcs.find(({ id }) => id === "ziheng")?.name).toBe(
+        "x".repeat(BRIEF_LIMITS.npcName),
+      );
+      expect(input.regrets).toEqual(["x".repeat(BRIEF_LIMITS.regret)]);
+      const bio = bioInput(state, dossier);
+      expect(bio.ending).toEqual({
+        name: "x".repeat(BIO_LIMITS.endingName),
+        subtitle: "x".repeat(BIO_LIMITS.endingSubtitle),
+      });
+      expect(bio.titles).toEqual(["x".repeat(BIO_LIMITS.title)]);
+      expect(bio.npcLines).toEqual([
+        fill(NPCS.ziheng.endLines[0], state).slice(0, BIO_LIMITS.npcLine),
+      ]);
+      expect(briefSchema.parse(input)).toEqual(input);
+      expect(bioSchema.parse(bio)).toEqual(bio);
+      expect(JSON.stringify({ state, dossier })).toBe(before);
+    } finally {
+      for (const restore of restores.reverse()) restore();
+    }
+  });
+
+  test("caps synthetic cap-plus-one collections without changing state or dossier", () => {
+    const state = base();
+    state.talents = Array.from({ length: BRIEF_LIMITS.talents + 1 }, () => "wenyi");
+    state.clubs = Array.from({ length: BRIEF_LIMITS.clubs + 1 }, () => ({
+      id: "band" as const,
+      beat: 0,
+    }));
+    state.regrets = Array.from({ length: BRIEF_LIMITS.regrets + 1 }, () => "sea");
+    state.log = Array.from({ length: BIO_LIMITS.log + 1 }, (_, index) => ({
+      sem: 0,
+      turn: 0,
+      text: `entry-${index}`,
+      sticker: "books",
+    }));
+    const dossier = evaluateEnding(state);
+    dossier.titles = Array.from({ length: BIO_LIMITS.titles + 1 }, () => "zao8");
+    dossier.npcLines = Array.from({ length: BIO_LIMITS.npcLines + 1 }, () => ({
+      npc: "ziheng",
+      tier: 3,
+    }));
+    const before = JSON.stringify({ state, dossier });
+    const input = brief(state);
+    expect(input.talents).toHaveLength(BRIEF_LIMITS.talents);
+    expect(input.clubs).toHaveLength(BRIEF_LIMITS.clubs);
+    expect(input.npcs).toHaveLength(BRIEF_LIMITS.npcs);
+    expect(input.regrets).toHaveLength(BRIEF_LIMITS.regrets);
+    expect(input.recent).toEqual(
+      state.log
+        .slice(-Math.min(BALANCE.outcomes.summary.recent, BRIEF_LIMITS.recentCount))
+        .map(({ text }) => text),
+    );
+    const bio = bioInput(state, dossier);
+    expect(bio.titles).toHaveLength(BIO_LIMITS.titles);
+    expect(bio.npcLines).toHaveLength(BIO_LIMITS.npcLines);
+    expect(bio.log).toEqual(
+      state.log
+        .slice(-Math.min(BALANCE.outcomes.summary.log, BIO_LIMITS.log))
+        .map(({ text }) => text),
+    );
+    expect(briefSchema.parse(input)).toEqual(input);
+    expect(bioSchema.parse(bio)).toEqual(bio);
+    expect(JSON.parse(JSON.stringify(bio))).toEqual(bio);
+    expect(JSON.stringify({ state, dossier })).toBe(before);
+  });
+
+  test.each(["random", "grinder", "slacker"] as Policy[])(
+    "accepts raw contracts-%s bot facts before normalization",
+    (policy) => {
+      const meta = structuredClone(CONTRACT_META);
+      const start = newRun(`contracts-${policy}`, meta, { daily: false, aiEnabled: false });
+      const before = JSON.stringify({ start, meta });
+      const finished = playUntil(start, policy, "ending");
+      expect(finished.phase).toBe("ending");
+      expect(finished.dossier).not.toBeNull();
+      expectUnclippedInput(finished, finished.dossier!);
+      expect(JSON.stringify({ start, meta })).toBe(before);
+    },
+  );
+});
+
 describe("G12 dossier and summary", () => {
   test("NPC tiers, stats, distinct combos, and evaluator purity", () => {
     const state = base();
@@ -310,11 +638,28 @@ describe("G12 dossier and summary", () => {
       sticker: "books",
     }));
     state.regrets = ["no_fail", "sea"];
+    const before = JSON.stringify(state);
     const input = brief(state);
-    expect(input.recent.length).toBeLessThanOrEqual(8);
-    expect(input.recent.every((line) => line.length <= 40)).toBe(true);
-    expect(JSON.stringify(input).length).toBeLessThanOrEqual(2000);
-    expect(bioInput(state).log).toHaveLength(30);
+    expect(input.recent).toEqual(
+      state.log
+        .slice(-BALANCE.outcomes.summary.recent)
+        .slice(-BRIEF_LIMITS.recentCount)
+        .map(({ text }) => text.slice(0, BRIEF_LIMITS.recent)),
+    );
+    expect(input.recent.length).toBeLessThanOrEqual(BRIEF_LIMITS.recentCount);
+    expect(input.recent.every((line) => line.length <= BRIEF_LIMITS.recent)).toBe(true);
+    expect(JSON.stringify(input).length).toBeLessThanOrEqual(BRIEF_LIMITS.chars);
+    expect(briefSchema.parse(input)).toEqual(input);
+    const bio = bioInput(state);
+    expect(bio.log).toEqual(
+      state.log
+        .slice(-BALANCE.outcomes.summary.log)
+        .slice(-BIO_LIMITS.log)
+        .map(({ text }) => text.slice(0, BIO_LIMITS.logLine)),
+    );
+    expect(bio.log).toHaveLength(BIO_LIMITS.log);
+    expect(bioSchema.parse(bio)).toEqual(bio);
+    expect(JSON.stringify(state)).toBe(before);
     const text = templateBiography(state);
     expect(text.length).toBeLessThanOrEqual(400);
     expect(text).toContain("十年后");

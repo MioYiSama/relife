@@ -7,7 +7,7 @@ const colors = ["#62aef0", "#ff64c8", "#2a9d99", "#dd5b00", "#1aae39", "#a39e98"
 export function DailyBar({ counts }: { counts: Distribution | null }) {
   const total = counts?._total ?? 0;
   const rows = Object.entries(counts ?? {})
-    .filter(([id, value]) => id !== "_total" && value > 0 && id in ENDINGS)
+    .filter(([id, value]) => id !== "_total" && value > 0 && Object.hasOwn(ENDINGS, id))
     .sort((a, b) => b[1] - a[1]);
   return (
     <section className="w-full text-left">

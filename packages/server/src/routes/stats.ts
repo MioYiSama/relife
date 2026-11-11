@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { base } from "../base.ts";
 import { bump, dayAt, rows, type Db } from "../lib/db.ts";
-import { ENDING_ID_RE } from "../shared.ts";
+import { ENDING_IDS } from "../shared.ts";
 
 async function counts(db: Db, scope: string): Promise<Record<string, number>> {
   const found = rows(
@@ -17,7 +17,7 @@ export default {
       z.object({
         runId: z.uuid(),
         clientId: z.uuid(),
-        endingId: z.string().regex(ENDING_ID_RE),
+        endingId: z.enum(ENDING_IDS),
         daily: z.boolean(),
       }),
     )

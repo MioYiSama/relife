@@ -1,4 +1,4 @@
-import { createRouterClient } from "@orpc/server";
+import { createRouterClient, type RouterClient } from "@orpc/server";
 import { describe, expect, test } from "vite-plus/test";
 
 import { createMemoryDb } from "../lib/db.memory.ts";
@@ -6,7 +6,7 @@ import { dayAt } from "../lib/db.ts";
 import { globalUsageKey, usageKey } from "../lib/limit.ts";
 import type { Llm, LlmRequest } from "../lib/llm.ts";
 import router from "../routes/index.ts";
-import type { BioInput, Brief } from "../shared.ts";
+import { AI_LIMITS, BIO_LIMITS, BRIEF_LIMITS, NPCS, type BioInput, type Brief } from "../shared.ts";
 
 const identity = {
   clientId: "a1111111-1111-4111-8111-111111111111",
@@ -90,6 +90,220 @@ function setup(value: unknown = semesterResult(), configured = true, streamFails
       : undefined;
   return { db, calls, client: createRouterClient(router, { context: { db, env, llm: fake } }) };
 }
+
+const dossier: BioInput = {
+  ...brief,
+  ending: { name: "ordinary", subtitle: "graduated" },
+  titles: [],
+  npcLines: [],
+  log: [],
+};
+const oversizedBriefCases: { field: string; patch: Partial<Brief> }[] = [
+  { field: "name", patch: { name: "x".repeat(BRIEF_LIMITS.name + 1) } },
+  { field: "major", patch: { major: "x".repeat(BRIEF_LIMITS.major + 1) } },
+  { field: "talent", patch: { talents: ["x".repeat(BRIEF_LIMITS.talent + 1)] } },
+  { field: "track", patch: { track: "x".repeat(BRIEF_LIMITS.track + 1) } },
+  { field: "club", patch: { clubs: ["x".repeat(BRIEF_LIMITS.club + 1)] } },
+  {
+    field: "NPC name",
+    patch: { npcs: [{ ...brief.npcs[0]!, name: "x".repeat(BRIEF_LIMITS.npcName + 1) }] },
+  },
+  { field: "recent entry", patch: { recent: ["x".repeat(BRIEF_LIMITS.recent + 1)] } },
+  { field: "regret", patch: { regrets: ["x".repeat(BRIEF_LIMITS.regret + 1)] } },
+  { field: "talent count", patch: { talents: Array(BRIEF_LIMITS.talents + 1).fill("x") } },
+  { field: "club count", patch: { clubs: Array(BRIEF_LIMITS.clubs + 1).fill("x") } },
+  {
+    field: "NPC count",
+    patch: { npcs: Array(BRIEF_LIMITS.npcs + 1).fill(brief.npcs[0]!) },
+  },
+  { field: "recent count", patch: { recent: Array(BRIEF_LIMITS.recentCount + 1).fill("x") } },
+  { field: "regret count", patch: { regrets: Array(BRIEF_LIMITS.regrets + 1).fill("x") } },
+];
+const oversizedBioCases: { field: string; patch: Partial<BioInput> }[] = [
+  {
+    field: "ending name",
+    patch: { ending: { ...dossier.ending, name: "x".repeat(BIO_LIMITS.endingName + 1) } },
+  },
+  {
+    field: "ending subtitle",
+    patch: { ending: { ...dossier.ending, subtitle: "x".repeat(BIO_LIMITS.endingSubtitle + 1) } },
+  },
+  { field: "title", patch: { titles: ["x".repeat(BIO_LIMITS.title + 1)] } },
+  { field: "NPC line", patch: { npcLines: ["x".repeat(BIO_LIMITS.npcLine + 1)] } },
+  { field: "log line", patch: { log: ["x".repeat(BIO_LIMITS.logLine + 1)] } },
+  { field: "title count", patch: { titles: Array(BIO_LIMITS.titles + 1).fill("x") } },
+  { field: "NPC line count", patch: { npcLines: Array(BIO_LIMITS.npcLines + 1).fill("x") } },
+  { field: "log count", patch: { log: Array(BIO_LIMITS.log + 1).fill("x") } },
+];
+
+async function consumeBio(client: RouterClient<typeof router>, input: BioInput) {
+  const chunks: string[] = [];
+  for await (const chunk of await client.ai.bio({ ...identity, dossier: input }))
+    chunks.push(chunk);
+  return chunks;
+}
+
+async function submitBrief(
+  client: RouterClient<typeof router>,
+  route: "semester" | "chat" | "bio",
+  input: Brief,
+) {
+  if (route === "semester") return client.ai.semester({ ...identity, sem: 1, brief: input });
+  if (route === "chat")
+    return client.ai.chat({
+      ...identity,
+      npcId: "ziheng",
+      brief: input,
+      history: [],
+      message: "hello",
+      last: false,
+    });
+  return consumeBio(client, { ...dossier, ...input });
+}
+
+describe("AI input contracts", () => {
+  describe.each(["semester", "chat", "bio"] as const)("%s", (route) => {
+    test.each(oversizedBriefCases)(
+      "rejects oversized $field before model or usage writes",
+      async ({ patch }) => {
+        const { client, db, calls } = setup();
+        const input = { ...brief, ...patch };
+        expect(JSON.stringify(input).length).toBeLessThan(BRIEF_LIMITS.chars);
+        await expect(submitBrief(client, route, input)).rejects.toMatchObject({
+          code: "BAD_REQUEST",
+        });
+        expect(calls).toHaveLength(0);
+        expect(db.tables.get("ai_usage")).toBeUndefined();
+        expect(db.tables.size).toBe(0);
+      },
+    );
+
+    test("rejects aggregate brief overflow even when every field is within its own limit", async () => {
+      const { client, db, calls } = setup();
+      const input = {
+        ...brief,
+        recent: Array(BRIEF_LIMITS.recentCount).fill("\u0000".repeat(BRIEF_LIMITS.recent)),
+      };
+      expect(JSON.stringify(input).length).toBeGreaterThan(BRIEF_LIMITS.chars);
+      await expect(submitBrief(client, route, input)).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+      });
+      expect(calls).toHaveLength(0);
+      expect(db.tables.get("ai_usage")).toBeUndefined();
+      expect(db.tables.size).toBe(0);
+    });
+  });
+
+  test.each(oversizedBioCases)(
+    "rejects oversized dossier $field before model or usage writes",
+    async ({ patch }) => {
+      const { client, db, calls } = setup();
+      const input = { ...dossier, ...patch };
+      expect(JSON.stringify(input).length).toBeLessThan(BRIEF_LIMITS.chars);
+      await expect(consumeBio(client, input)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(calls).toHaveLength(0);
+      expect(db.tables.get("ai_usage")).toBeUndefined();
+      expect(db.tables.size).toBe(0);
+    },
+  );
+
+  test.each([
+    { field: "message", patch: { message: "x".repeat(AI_LIMITS.messageMax + 1) } },
+    {
+      field: "history text",
+      patch: { history: [{ role: "user" as const, text: "x".repeat(81) }] },
+    },
+    {
+      field: "history count",
+      patch: { history: Array.from({ length: 7 }, () => ({ role: "user" as const, text: "x" })) },
+    },
+  ])("rejects oversized chat $field before model or usage writes", async ({ patch }) => {
+    const { client, calls, db } = setup();
+    await expect(
+      client.ai.chat({
+        ...identity,
+        npcId: "ziheng",
+        brief,
+        history: [],
+        message: "hello",
+        last: false,
+        ...patch,
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(calls).toHaveLength(0);
+    expect(db.tables.get("ai_usage")).toBeUndefined();
+    expect(db.tables.size).toBe(0);
+  });
+
+  test("streams a dossier at every field/count cap and the exact stripped brief boundary", async () => {
+    const boundary: Brief = {
+      ...brief,
+      name: "x".repeat(BRIEF_LIMITS.name),
+      major: "x".repeat(BRIEF_LIMITS.major),
+      talents: Array(BRIEF_LIMITS.talents).fill("x".repeat(BRIEF_LIMITS.talent)),
+      track: "x".repeat(BRIEF_LIMITS.track),
+      clubs: Array(BRIEF_LIMITS.clubs).fill("x".repeat(BRIEF_LIMITS.club)),
+      npcs: Object.keys(NPCS).map((id) => ({
+        id: id as keyof typeof NPCS,
+        name: "x".repeat(BRIEF_LIMITS.npcName),
+        affinity: 30,
+      })),
+      recent: Array(BRIEF_LIMITS.recentCount).fill("x".repeat(BRIEF_LIMITS.recent)),
+      regrets: Array(BRIEF_LIMITS.regrets).fill("x".repeat(BRIEF_LIMITS.regret)),
+    };
+    expect(boundary.npcs).toHaveLength(BRIEF_LIMITS.npcs);
+    let padding = BRIEF_LIMITS.chars - JSON.stringify(boundary).length;
+    expect(padding).toBeGreaterThanOrEqual(0);
+    // Escaped characters increase serialized size without exceeding UTF-16 field caps.
+    boundary.recent = boundary.recent.map((line) =>
+      Array.from(line, () => {
+        if (padding >= 5) {
+          padding -= 5;
+          return "\u0000";
+        }
+        if (padding > 0) {
+          padding -= 1;
+          return "\n";
+        }
+        return "x";
+      }).join(""),
+    );
+    expect(padding).toBe(0);
+    expect(JSON.stringify(boundary)).toHaveLength(BRIEF_LIMITS.chars);
+    const input: BioInput = {
+      ...boundary,
+      ending: {
+        name: "x".repeat(BIO_LIMITS.endingName),
+        subtitle: "x".repeat(BIO_LIMITS.endingSubtitle),
+      },
+      titles: Array(BIO_LIMITS.titles).fill("x".repeat(BIO_LIMITS.title)),
+      npcLines: Array(BIO_LIMITS.npcLines).fill("x".repeat(BIO_LIMITS.npcLine)),
+      log: Array(BIO_LIMITS.log).fill("x".repeat(BIO_LIMITS.logLine)),
+    };
+    expect(JSON.stringify(input).length).toBeGreaterThan(BRIEF_LIMITS.chars);
+    const { client, calls, db } = setup();
+    expect(await consumeBio(client, input)).toEqual([
+      "你翻开了课本。",
+      "十年后，你还记得那顿早餐。",
+    ]);
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(calls[0]!.messages[1]!.content)).toEqual(input);
+    expect(db.tables.get("ai_usage")).toHaveLength(2);
+
+    const recent = [...boundary.recent];
+    const index = recent.findIndex((line) => line.includes("x"));
+    expect(index).toBeGreaterThanOrEqual(0);
+    recent[index] = recent[index]!.replace("x", "\n");
+    expect(JSON.stringify({ ...boundary, recent })).toHaveLength(BRIEF_LIMITS.chars + 1);
+    const rejected = setup();
+    await expect(consumeBio(rejected.client, { ...input, recent })).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+    });
+    expect(rejected.calls).toHaveLength(0);
+    expect(rejected.db.tables.get("ai_usage")).toBeUndefined();
+    expect(rejected.db.tables.size).toBe(0);
+  });
+});
 
 describe("AI routes", () => {
   test("semester clamps effects, drops unknown NPCs, and truncates the fourth effect", async () => {
@@ -187,6 +401,76 @@ describe("AI routes", () => {
     expect(calls[0]!.messages[0]!.content).not.toContain("{{");
     expect(calls[0]!.messages[1]).toEqual({ role: "assistant", content: "早。" });
     expect(calls[0]!.messages[2]).toEqual({ role: "user", content: "【最后一轮】晚安" });
+  });
+
+  test.each([false, true])("chat trims and clips long replies while last=%s", async (last) => {
+    const reply = ` \n${"abc".repeat(30)}\t `;
+    const verdict = { affinity: 3, stress: -2, line: "breakfast together" };
+    const { client, calls } = setup({ reply, verdict });
+    expect(
+      await client.ai.chat({
+        ...identity,
+        npcId: "ziheng",
+        brief,
+        history: [],
+        message: "hello",
+        last,
+      }),
+    ).toEqual({
+      ok: true,
+      reply: reply.trim().slice(0, 80),
+      ...(last ? { verdict } : {}),
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  test.each([false, true])("chat rejects whitespace-only replies while last=%s", async (last) => {
+    const { client } = setup({
+      reply: " \t\r\n ",
+      verdict: { affinity: 0, stress: 0, line: "nothing" },
+    });
+    expect(
+      await client.ai.chat({
+        ...identity,
+        npcId: "ziheng",
+        brief,
+        history: [],
+        message: "hello",
+        last,
+      }),
+    ).toEqual({ ok: false, reason: "failed" });
+  });
+
+  test.each([false, true])("chat requires a verdict only on the last turn (%s)", async (last) => {
+    const { client } = setup({ reply: "hello" });
+    expect(
+      await client.ai.chat({
+        ...identity,
+        npcId: "ziheng",
+        brief,
+        history: [],
+        message: "hello",
+        last,
+      }),
+    ).toEqual(last ? { ok: false, reason: "failed" } : { ok: true, reply: "hello" });
+  });
+
+  test.each([
+    { affinity: 0.5, stress: 0, line: "hello" },
+    { affinity: 0, stress: 0.5, line: "hello" },
+    { affinity: 0, stress: 0, line: "x".repeat(31) },
+  ])("chat still rejects malformed verdicts %j", async (verdict) => {
+    const { client } = setup({ reply: ` ${"x".repeat(90)} `, verdict });
+    expect(
+      await client.ai.chat({
+        ...identity,
+        npcId: "ziheng",
+        brief,
+        history: [],
+        message: "hello",
+        last: true,
+      }),
+    ).toEqual({ ok: false, reason: "failed" });
   });
 
   const dossier: BioInput = {

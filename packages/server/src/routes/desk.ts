@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { base } from "../base.ts";
 import { rows } from "../lib/db.ts";
-import { DESK_TEMPLATE_COUNT, DESK_WORD_MAX, ENDING_ID_RE } from "../shared.ts";
+import { DESK_TEMPLATE_SLOTS, DESK_WORD_COUNTS, ENDING_IDS, MAJOR_IDS } from "../shared.ts";
 
 export default {
   sample: base.input(z.object({})).handler(async ({ context: { db } }) => {
@@ -33,16 +33,28 @@ export default {
   }),
   post: base
     .input(
-      z.object({
-        runId: z.uuid(),
-        templateId: z
-          .int()
-          .min(0)
-          .max(DESK_TEMPLATE_COUNT - 1),
-        words: z.array(z.int().min(0).max(DESK_WORD_MAX)).min(1).max(2),
-        majorId: z.string().min(1).max(40),
-        endingId: z.string().regex(ENDING_ID_RE),
-      }),
+      z
+        .object({
+          runId: z.uuid(),
+          templateId: z
+            .int()
+            .min(0)
+            .max(DESK_TEMPLATE_SLOTS.length - 1),
+          words: z.array(z.int().min(0)).min(1).max(2),
+          majorId: z.enum(MAJOR_IDS),
+          endingId: z.enum(ENDING_IDS),
+        })
+        .refine(({ templateId, words }) => {
+          const slots = DESK_TEMPLATE_SLOTS[templateId];
+          return (
+            slots !== undefined &&
+            words.length === slots.length &&
+            slots.every((kind, slot) => {
+              const index = words[slot];
+              return index !== undefined && index < DESK_WORD_COUNTS[kind];
+            })
+          );
+        }),
     )
     .handler(async ({ input, context: { db } }) => {
       rows(

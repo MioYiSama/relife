@@ -226,7 +226,7 @@ AI 生成的事件角标是一枚 `sparkles` 贴纸，不加文字。设置里�
 ### G11 跨局
 
 - **遗憾**：每局开局抽 2 条。优先抽上一局没达成的（见内容表 C8 的派生规则），不足时随机补。达成一条即「释怀」。累计释怀数解锁传承栏位：0 → 1 格，3 → 2 格，8 → 3 格。
-- **传承**：结局页三选一带入下一局：本局的一个天赋 / 存款的一成（上限 3000）/ 最高属性初值 +6。
+- **传承**：结局页三选一带入下一局：本局的一个天赋 / 存款的一成（上限 3000）/ 最高属性初值 +6。选择与来源局 ID 一起保存，重载结局页时恢复；下一次不同局的结局首次记入档案时清空，即使跳过传承选择也会过期。在此之前，放弃或重开仍可沿用。
 - **学长学姐**：`meta.lastRun` 存在时，`sem 0, turn 2` 的事件固定为 `rare_senior`：「上一届有个{专业}的{名字}，听说后来{去向短语}」，送一张上一局打得最多的牌。
 - **似曾相识**：`meta.runs ≥ 1` 起 `rare_deja_vu_1..3` 进入稀有池，三段全触发置 `deja_vu_3`。
 - **档案室**：结局 53 格、称号 32 格、连招 24 格、收到过的课桌留言。未解锁的格子只显示稀有度色块和问号贴纸。
@@ -784,12 +784,12 @@ export type Action =
 ### A4 状态与持久化
 
 - `store/game.ts`：`zustand` store，`{ run: RunState | null, dispatch(action), start(seed, daily), abandon() }`；`dispatch` 内 `run = reduce(run, action)` 后写 `relife.run.v1`。
-- `store/meta.ts`：`{ clientId, runs, endings: Record<EndingId, number>, titles, combos, deskSeen, deskLiked, regretsResolved, legacySlots, legacy, lastRun, dailyDone: Record<string, EndingId>, settings: { sound: boolean, ai: boolean } }`，写 `relife.meta.v1`。`clientId` 首次用 `crypto.randomUUID()` 生成。`lastRun`：`{ name, majorId, endingId, topCardId, track, attrs, flags, counters }`，供遗憾派生、学长学姐事件与 `deja_vu` 天赋使用。传承可选数量等于栏位数。
+- `store/meta.ts`：`{ clientId, runs, endings: Record<EndingId, number>, titles, combos, deskSeen, deskLiked, regretsResolved, legacySlots, legacy, legacyRunId: string | null, lastRun, dailyDone: Record<string, EndingId>, settings: { sound: boolean, ai: boolean } }`，写 `relife.meta.v1`。`clientId` 首次用 `crypto.randomUUID()` 生成。`lastRun`：`{ name, majorId, endingId, topCardId, track, attrs, flags, counters }`，供遗憾派生、学长学姐事件与 `deja_vu` 天赋使用。传承可选数量等于栏位数；`legacy` 与来源局 `legacyRunId` 一起写入，结局页按来源恢复选项及天赋，下一次不同局首次结算时清空，重复结算不清空。元数据版本为 2，存储键不变；迁移时丢弃缺少来源的旧选择，并一次性删除旧的 `relife.legacy.*` 键。
 - `lib/rpc.tsx` 改为同时导出原始客户端：`createRpc(): { rpc: Rpc; client: Client }`，并 `export const api = createRpc()` 作为模块单例；`RpcContext` 变为 `{ rpc: Rpc; client: Client }`。调用方只有 `src/index.tsx`（`context: api`）与两个路由文件的类型引用。
 
 ### A5 服务端
 
-`packages/server/src/shared.ts`（纯常量，供两端运行时共用；`package.json` 的 `exports` 增加 `"./shared": "./src/shared.ts"`）：`ATTR_IDS`、`SCENE_IDS`、`NPCS: Record<NpcId, { name: string; persona: string }>`、`DESK_TEMPLATE_COUNT = 12`、`DESK_WORD_MAX = 63`、`AI_LIMITS`、`ENDING_ID_RE = /^[a-z0-9_]{2,40}$/`。`content/npcs.ts` 的名字从这里取。
+`packages/server/src/shared.ts`（纯常量与类型，供两端运行时共用；`package.json` 的 `exports` 增加 `"./shared": "./src/shared.ts"`）：`ATTR_IDS`、`SCENE_IDS`、`NPCS: Record<NpcId, { name: string; persona: string }>`、有序 ID 元组 `ENDING_IDS` / `MAJOR_IDS`、词库大小 `DESK_WORD_COUNTS`、各模板的有序词槽 `DESK_TEMPLATE_SLOTS`、`BRIEF_LIMITS`、`BIO_LIMITS`、`AI_LIMITS`。`content/npcs.ts` 的名字从这里取；共享模块不引入 zod 或服务端路由。
 
 `base.ts`：`export const base = os.$context<{ db: Db; env: (name: string) => string | undefined }>()`。`server.ts` 改为 `export function serve(deps: { db: Db })`，内部 `Deno.serve`，调用 `handler.handle(request, { prefix, context: { db: deps.db, env: (n) => Deno.env.get(n) } })`，保留现有 `FUNCTION_PREFIX`。
 
@@ -857,20 +857,22 @@ CREATE TABLE app.ai_usage (
 
 | 过程 | 入参 | 返回 | 行为 |
 |---|---|---|---|
-| `stats.submit` | `{ runId: uuid, clientId: uuid, endingId: ENDING_ID_RE, daily: boolean }` | `{ all: Record<string, number>, daily: Record<string, number> \| null }` | `runs.insertIfAbsent({ id: runId, … }, { onConflict: "id" })`；仅当插入成功才 `bump` `all:<ending>`、`all:_total`，`daily` 时再 `bump` `d<day>:<ending>`、`d<day>:_total`（`scope` 分别是 `all` 与 `d<day>`）。然后返回两个 scope 的全部计数 |
+| `stats.submit` | `{ runId: uuid, clientId: uuid, endingId: z.enum(ENDING_IDS), daily: boolean }` | `{ all: Record<string, number>, daily: Record<string, number> \| null }` | `runs.insertIfAbsent({ id: runId, … }, { onConflict: "id" })`；仅当插入成功才 `bump` `all:<ending>`、`all:_total`，`daily` 时再 `bump` `d<day>:<ending>`、`d<day>:_total`（`scope` 分别是 `all` 与 `d<day>`）。然后返回两个 scope 的全部计数 |
 | `stats.get` | `{ scope: "all" \| "daily" }` | `Record<string, number>` | `ending_stats.select("ending_id,count").eq("scope", …).limit(200)` |
 | `desk.sample` | `{}` | `{ id, templateId, words: number[], majorId, endingId, likes }[]` | 全表最新 12 条（`order("created_at", { ascending: false }).limit(12)`）+ 随机一个 `bucket`（0–15）的最新 12 条，按 id 去重后打乱 |
-| `desk.post` | `{ runId, templateId: 0..11, words: number[]（1–2 个，0..63）, majorId, endingId }` | `{ ok: true }` | `insertIfAbsent`，`id = runId`，`bucket = 随机 0..15`，`words` 存成逗号串 |
+| `desk.post` | `{ runId, templateId: DESK_TEMPLATE_SLOTS 的整数下标, words: number[]（数量与词槽一致，各非负整数下标小于对应 DESK_WORD_COUNTS）, majorId: z.enum(MAJOR_IDS), endingId: z.enum(ENDING_IDS) }` | `{ ok: true }` | `insertIfAbsent`，`id = runId`，`bucket = 随机 0..15`，`words` 存成逗号串 |
 | `desk.like` | `{ id: uuid }` | `{ likes: number }` | 读行后带 `likes` 谓词更新，最多 3 轮 |
 | `ai.semester` | `{ clientId, runId, sem: 1..7, brief: Brief }` | `{ ok: true, scene, ping } \| { ok: false, reason: "not_configured" \| "limited" \| "failed" }` | 限流 → 调模型（JSON 模式，12 s 超时）→ zod 校验并钳制 → 返回 |
 | `ai.chat` | `{ clientId, runId, npcId, brief, history: { role: "user" \| "npc", text }[]（≤ 6）, message: string（1–60 字）, last: boolean }` | `{ ok: true, reply: string, verdict?: { affinity, stress, line } } \| { ok: false, reason }` | `last` 为真时在用户消息前加「【最后一轮】」 |
 | `ai.bio` | `{ clientId, runId, dossier: BioInput }` | 事件迭代器，逐块产出 `string` | `async function*` 处理器；上游流式，30 s 超时；任何失败直接结束迭代 |
 
-`Brief`：`{ name, major, sem, talents: string[], attrs: Record<AttrId, number>, stress, money, gpa, track, clubs: string[], npcs: { id, name, affinity }[], recent: string[]（最近 8 条日志，每条 ≤ 40 字）, regrets: string[] }`，序列化后 ≤ 2000 字符。`BioInput` 在 `Brief` 基础上加 `ending: { name, subtitle }`、`titles: string[]`、`npcLines: string[]`、`log: string[]（≤ 30 条）`。
+`Brief`：`{ name, major, sem, talents: string[], attrs: Record<AttrId, number>, stress, money, gpa, track, clubs: string[], npcs: { id, name, affinity }[], recent: string[], regrets: string[] }`。`lib/ai-input.ts` 集中定义 `briefSchema` / `bioSchema`：所有文本与数组分别受 `BRIEF_LIMITS` 的 UTF-16 长度和条数约束，NPC ID 为有限枚举，`track` 可为 `null`；序列化后的 brief 部分不超过 `BRIEF_LIMITS.chars`。`BioInput` 再加 `ending: { name, subtitle }`、`titles: string[]`、`npcLines: string[]`、`log: string[]`，新增字段受 `BIO_LIMITS` 约束，仍单独校验 brief 部分的总长度。客户端 `summary.ts` 在 brief 与 dossier 出站前按同一组上限截取，填充占位符后再截文本；保留玩法摘要的选择数量限制及最新日志，超出 brief 总长时先移除最旧的 recent。
+
+课桌渲染共用 `content/desk.ts` 的纯函数 `deskText`，核对模板、词槽数量、共享上限及实际词库下标；非法旧留言在结算和档案中隐藏，不修改存储。统计展示仅接受 `ENDINGS` 自有键。聊天回复按 `trim().slice(0, 80)` 规范化后要求非空，末轮 verdict 的必填与数值校验不变。
 
 限流（`lib/limit.ts`，键写进 `ai_usage`）：每个 `clientId` 每天 `semester` 16 次、`chat` 40 次、`bio` 6 次；全站每天 4000 次。超限返回 `limited`。
 
-模型调用（`lib/llm.ts`）：`POST ${LLM_BASE_URL}/chat/completions`，`Authorization: Bearer ${LLM_API_KEY}`，`model: LLM_MODEL`，`temperature: 0.9`，`max_tokens: 900`；`semester` 与 `chat` 带 `response_format: { type: "json_object" }`；`bio` 带 `stream: true`，解析 SSE 的 `choices[0].delta.content`。三个 Secret 任一缺失返回 `not_configured`。不把上游错误原文返回给浏览器。不走 Qoder Cloud Agents：它是 Agent / Environment / Session 的异步会话模型，做不到 12 秒内返回一段 JSON。
+模型调用（`lib/llm.ts`）：`POST ${LLM_BASE_URL}/chat/completions`，`Authorization: Bearer ${LLM_API_KEY}`，`model: LLM_MODEL`，`temperature: 0.9`，`max_tokens: 900`；`semester` 与 `chat` 带 `response_format: { type: "json_object" }`；`bio` 带 `stream: true`，解析 SSE 的 `choices[0].delta.content`。三个 Secret 读取时各去除首尾空白，任一缺失或去空白后为空返回 `not_configured`，请求使用去空白后的配置。不把上游错误原文返回给浏览器。不走 Qoder Cloud Agents：它是 Agent / Environment / Session 的异步会话模型，做不到 12 秒内返回一段 JSON。
 
 系统提示词（`lib/prompts.ts`，逐字使用）：
 

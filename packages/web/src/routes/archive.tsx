@@ -4,10 +4,10 @@ import { motion, useReducedMotion } from "motion/react";
 import { useRef, useState, type ReactNode } from "react";
 
 import { COMBOS } from "@/content/combos";
-import { DESK_TEMPLATES, DESK_WORDS } from "@/content/desk";
+import { deskText } from "@/content/desk";
 import { ENDINGS } from "@/content/endings";
 import { TITLES } from "@/content/titles";
-import type { DeskMessage, Rarity, StickerId } from "@/game/types";
+import type { Rarity, StickerId } from "@/game/types";
 import { sfx } from "@/lib/sfx";
 import { useMeta } from "@/store/meta";
 import { readStored, writeStored } from "@/store/persist";
@@ -28,14 +28,6 @@ function readViewed(): Set<string> {
   if (!saved || typeof saved !== "object" || !("ids" in saved) || !Array.isArray(saved.ids))
     return new Set();
   return new Set(saved.ids.filter((id): id is string => typeof id === "string"));
-}
-
-function deskText(message: DeskMessage): string {
-  let slot = 0;
-  return (DESK_TEMPLATES[message.templateId] ?? "").replace(
-    /\{([NVT])\}/g,
-    (_, kind: keyof typeof DESK_WORDS) => DESK_WORDS[kind][message.words[slot++]] ?? "",
-  );
 }
 
 interface RevealProps {
@@ -129,6 +121,10 @@ function Archive() {
   const endingCount = endingItems.filter((item) => (endings[item.id] ?? 0) > 0).length;
   const titleCount = titleItems.filter((item) => titles.includes(item.id)).length;
   const comboCount = comboItems.filter((item) => combos.includes(item.id)).length;
+  const deskNotes = deskSeen.flatMap((message) => {
+    const text = deskText(message);
+    return text === null ? [] : [{ message, text }];
+  });
   const collections = [
     { value: "endings", name: "去向", count: `${endingCount} / ${endingItems.length}` },
     {
@@ -136,7 +132,7 @@ function Archive() {
       name: "称号与连招",
       count: `${titleCount + comboCount} / ${titleItems.length + comboItems.length}`,
     },
-    { value: "desk", name: "课桌", count: String(deskSeen.length) },
+    { value: "desk", name: "课桌", count: String(deskNotes.length) },
   ];
 
   return (
@@ -251,14 +247,14 @@ function Archive() {
           </section>
         </Tabs.Panel>
         <Tabs.Panel value="desk" className={panelClass}>
-          {deskSeen.length === 0 ? (
+          {deskNotes.length === 0 ? (
             <div className="border-hairline bg-canvas flex min-h-64 flex-col items-center justify-center gap-5 rounded-lg border border-dashed p-6 text-center">
               <Sticker id="pencil" size={56} />
               <p className="text-ink-3 text-base">还没收到课桌留言</p>
             </div>
           ) : (
             <ul aria-label="收到的课桌留言" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {deskSeen.map((message) => {
+              {deskNotes.map(({ message, text }) => {
                 const liked = deskLiked.includes(message.id);
                 return (
                   <Reveal
@@ -275,7 +271,7 @@ function Archive() {
                       contentClassName="flex min-h-48 flex-col justify-between gap-6 p-5 sm:p-6"
                     >
                       <blockquote className="text-ink-2 text-lg leading-relaxed font-medium break-words">
-                        {deskText(message)}
+                        {text}
                       </blockquote>
                       <div className="flex justify-end">
                         <span
