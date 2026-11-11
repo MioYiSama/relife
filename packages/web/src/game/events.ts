@@ -282,12 +282,13 @@ export function pickEvent(s: RunState): void {
 export function pickPing(s: RunState): boolean {
   const ai = s.ai[s.sem];
   let e: EventDef | undefined;
+  if (random(s, "events") < BALANCE.events.pingChance) {
+    const pool = EVENTS.filter((e) => e.pool === "ping" && eligible(s, e));
+    if (pool.length) e = weighted(s, "events", pool, (x) => tagWeight(s, x));
+  }
   if (s.sem >= 1 && s.aiEnabled && ai?.ping && !ai.usedPing) {
     e = ai.ping;
     ai.usedPing = true;
-  } else if (random(s, "events") < BALANCE.events.pingChance) {
-    const pool = EVENTS.filter((e) => e.pool === "ping" && eligible(s, e));
-    if (pool.length) e = weighted(s, "events", pool, (x) => tagWeight(s, x));
   }
   if (!e) return false;
   s.event = { def: e };

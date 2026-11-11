@@ -171,7 +171,7 @@ total = 0.6×trackProgress + 0.25×关键属性 + 0.15×(累计GPA×25) + 0.5×l
 
 - 种子是字符串。随机数用 `sfc32`，按流分别以 `xmur3(seed + ":" + 流名)` 初始化。流：`intake, deck, class, roll, events, checks, finals, misc`。各流状态 `[a,b,c,d]` 存在 `RunState.rng` 里，整份状态可 JSON 序列化。AI 内容不消耗任何流。
 - 普通局种子：`crypto.randomUUID()` 前 8 位。每日局种子：`daily-YYYYMMDD`（Asia/Shanghai）。`/?seed=xxxx` 可指定种子，标题页出现「同款开局」。
-- 本地存储：`relife.run.v1`（当前局，每次 `dispatch` 后写入）、`relife.meta.v1`（档案室、传承、上一局摘要、设置、`clientId`）。读到版本不符的局直接丢弃，`meta` 走 `migrateMeta`。
+- 本地存储：`relife.run.v1`（当前局，每次 `dispatch` 后写入）、`relife.meta.v1`（档案室、传承、上一局摘要、设置、`clientId`）。读到版本不符的局直接丢弃，`meta` 走 `migrateMeta`。当前局引用已移除的内容时，只丢弃这一局；档案按字段清理失效引用，保留有效记录和设置。页面出错时可回到首页或放弃这一局，不清空档案。
 
 ### G9 事件系统
 
@@ -230,7 +230,7 @@ AI 生成的事件角标是一枚 `sparkles` 贴纸，不加文字。设置里�
 - **学长学姐**：`meta.lastRun` 存在时，`sem 0, turn 2` 的事件固定为 `rare_senior`：「上一届有个{专业}的{名字}，听说后来{去向短语}」，送一张上一局打得最多的牌。
 - **似曾相识**：`meta.runs ≥ 1` 起 `rare_deja_vu_1..3` 进入稀有池，三段全触发置 `deja_vu_3`。
 - **档案室**：结局 53 格、称号 32 格、连招 24 格、收到过的课桌留言。未解锁的格子只显示稀有度色块和问号贴纸。
-- **每日局**：同一天所有人同种子（专业三选一、天赋六选二、室友、牌序、事件抽取顺序相同）。结局页显示「今天 N 位新生的去向」分布条。每天只记第一次的成绩，之后可重玩但不计入。
+- **每日局**：同一天所有人同种子；同种子、同操作下，专业三选一、天赋六选二、室友、牌序、事件抽取顺序相同。忽略个人传承、上一局和似曾相识历史，仍按种子从通用列表抽 2 条遗憾。结局页显示「今天 N 位新生的去向」分布条。每天只记第一次的每日成绩，完成后可「再走一遍」；重玩仍记入档案和全服累计统计，不计入每日统计。
 
 ### G12 结局合成
 
@@ -970,7 +970,7 @@ effects 数组最多 3 条，只能是这四种：{"attr":"属性id","add":-6到
 
 1. 服务端按 A5：`shared.ts`、`base.ts`、`server.ts` 改造、`index.ts`、`dev.ts`、`lib/db.ts`、`lib/db.memory.ts`（内存实现同一查询面，含 `insertIfAbsent` 的冲突忽略与带谓词更新）、`routes/stats.ts`、`routes/desk.ts`，`routes/index.ts` 增加两个 `os.lazy`。`schema.sql` 落盘。
 2. 客户端：进入 `ending` 时调 `stats.submit`（`runId` 是开局时生成的 uuid，失败静默），档案页显示「全服 x% 的人走到这里」（`_total ≥ 30` 才显示，否则只显示稀有度）；每日局显示当日分布条。开局时调 `desk.sample`，成功后 `dispatch({ t: "deskLoaded", items })`；`DeskComposer` 提交走 `desk.post`；便签的 `+1` 走 `desk.like`，已点过的 id 记在 `meta.deskLiked`，见过的留言记在 `meta.deskSeen`。每日局只有当天第一次完成时以 `daily: true` 提交，重玩以 `daily: false` 提交。
-3. 标题页「今日新生」：种子 `daily-<YYYYMMDD>`（`lib/date.ts` 按 UTC+8 取日期）；当天已完成则按钮显示当日去向贴纸，点进去是只读的分布页。
+3. 标题页「今日新生」：种子 `daily-<YYYYMMDD>`（`lib/date.ts` 按 UTC+8 取日期）；当天已完成则按钮显示当日去向贴纸，点进去显示首次去向、分布和「再走一遍」。重玩沿用打开分布时的当日种子和每日规则，不受个人历史或链接种子影响，跨过午夜也不换种子。
 4. 测试（服务端，内存库）：`stats.submit` 同一 `runId` 提交两次只计一次；`bump` 在首行不存在与并发冲突（手动改内存行模拟）时的返回值；`desk.post` 拒绝越界的 `templateId` 与 `words`。
 
 ### M6 AI

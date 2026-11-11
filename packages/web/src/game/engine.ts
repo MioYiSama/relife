@@ -37,6 +37,13 @@ import type {
 export { evaluateEnding, choiceViews, placeTargets, canCommit };
 export { cardPreview } from "./board";
 export { fill, semLabel, turnLabel, wrappedData } from "./summary";
+export const NEUTRAL_META: MetaSnapshot = {
+  runs: 0,
+  lastRun: null,
+  legacy: [],
+  regretsResolved: 0,
+};
+
 export function newRun(
   seed: string,
   meta: MetaSnapshot,
@@ -47,7 +54,7 @@ export function newRun(
     runId: opts.runId ?? seed,
     seed,
     daily: opts.daily,
-    meta: structuredClone(meta),
+    meta: structuredClone(opts.daily ? NEUTRAL_META : meta),
     phase: "letter",
     sem: 0,
     turn: 0,
@@ -124,7 +131,7 @@ export function newRun(
   for (const id of s.roommates)
     s.npcs[id] = { met: true, affinity: BALANCE.start.affinity, beat: 0, lastArcSem: -1 };
   const available = (Object.keys(TALENTS) as TalentId[]).filter(
-    (id) => id !== "deja_vu" || meta.runs >= 1,
+    (id) => id !== "deja_vu" || s.meta.runs >= 1,
   );
   while (s.talentOptions.length < BALANCE.start.options) {
     const remaining = available.filter((id) => !s.talentOptions.includes(id));

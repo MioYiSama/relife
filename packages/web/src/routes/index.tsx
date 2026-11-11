@@ -6,7 +6,7 @@ import { COMBOS } from "@/content/combos";
 import { ENDINGS } from "@/content/endings";
 import { KEY_ART } from "@/content/scenes";
 import { TITLES } from "@/content/titles";
-import type { StickerId } from "@/game/types";
+import type { EndingId, StickerId } from "@/game/types";
 import { dailySeed, shanghaiDate } from "@/lib/date";
 import { api } from "@/lib/rpc";
 import { useGame } from "@/store/game";
@@ -61,6 +61,10 @@ function TitlePage() {
   const meta = useMeta();
   const dailyEnding = meta.dailyDone[shanghaiDate()];
   const [dailyOpen, setDailyOpen] = useState(false);
+  const [completedDaily, setCompletedDaily] = useState<{
+    seed: string;
+    endingId: EndingId;
+  } | null>(null);
   const [dailyCounts, setDailyCounts] = useState<Distribution | null>(null);
   const [dailyError, setDailyError] = useState(false);
   const hasResumableRun = saved !== null && saved.phase !== "ending";
@@ -78,11 +82,15 @@ function TitlePage() {
     }
   };
   const openDaily = () => {
-    if (!dailyEnding) {
-      requestStart({ seed: dailySeed(), daily: true });
+    const seed = dailySeed();
+    const endingId = meta.dailyDone[seed.slice(6)];
+    if (!endingId) {
+      requestStart({ seed, daily: true });
       return;
     }
+    setCompletedDaily({ seed, endingId });
     setDailyOpen(true);
+    setDailyCounts(null);
     setDailyError(false);
     void api.client.stats
       .get({ scope: "daily" })
@@ -184,10 +192,10 @@ function TitlePage() {
         }}
       />
       <Drawer open={dailyOpen} onOpenChange={setDailyOpen} title="今日新生">
-        {dailyEnding && (
+        {completedDaily && (
           <div className="bg-paper mb-6 flex items-center gap-4 rounded-lg p-5">
-            <Sticker id={ENDINGS[dailyEnding].sticker} size={56} />
-            <span className="text-xl font-semibold">{ENDINGS[dailyEnding].name}</span>
+            <Sticker id={ENDINGS[completedDaily.endingId].sticker} size={56} />
+            <span className="text-xl font-semibold">{ENDINGS[completedDaily.endingId].name}</span>
           </div>
         )}
         {dailyError ? (
@@ -201,6 +209,17 @@ function TitlePage() {
             正在取回去向…
           </p>
         )}
+        <Button
+          variant="primary"
+          className="mt-6 w-full"
+          onClick={() => {
+            if (!completedDaily) return;
+            setDailyOpen(false);
+            requestStart({ seed: completedDaily.seed, daily: true });
+          }}
+        >
+          再走一遍
+        </Button>
       </Drawer>
       <div aria-hidden className="pointer-events-none absolute inset-x-8 inset-y-0 z-0">
         {rain.map((item, index) => (
