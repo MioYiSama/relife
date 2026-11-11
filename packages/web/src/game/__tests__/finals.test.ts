@@ -4,6 +4,7 @@ import { MAJORS } from "@/content/majors";
 
 import { BALANCE } from "../balance";
 import { prepareFinals, takeFinals } from "../finals";
+import { goalBase } from "../goals";
 import { createRng } from "../rng";
 import type { NpcId, NpcState, RunState } from "../types";
 
@@ -73,6 +74,7 @@ function fixture(): RunState {
     deskNote: null,
     nightTalk: null,
     promise: null,
+    goal: null,
     event: null,
     finals: null,
     breakState: null,
@@ -389,6 +391,126 @@ describe("finals formula and strategies", () => {
     expect(takeFinals(state, "ask")).toBe(false);
     expect(takeFinals(state, "cheat")).toBe(false);
     expect(state).toEqual(before);
+  });
+});
+
+describe("semester goal finals receipts", () => {
+  test("a skipped goal writes an explicit null receipt with no settlement counters", () => {
+    const state = takeScore(BALANCE.goals.finalsScore);
+    expect(state.finals?.result?.goal).toBeNull();
+    expect(state.goal).toBeNull();
+    expect(state.counters.goals_kept ?? 0).toBe(0);
+    expect(state.counters.goals_missed ?? 0).toBe(0);
+  });
+
+  test.each([true, false])(
+    "records the freshly calculated score before settling kept=%s",
+    (kept) => {
+      const state = fixture();
+      state.goal = { id: "finals_score", base: goalBase(state) };
+      const target = BALANCE.goals.finalsScore - (kept ? 0 : 1);
+      state.sem_.finalsBonus = target - 64 - BALANCE.finals.cram;
+      prepareFinals(state);
+      expect(takeFinals(state, "cram")).toBe(true);
+      expect(state.scoresBySem[state.sem]).toBe(target);
+      expect(state.finals?.result?.score).toBe(target);
+      expect(state.finals?.result?.goal).toEqual({ id: "finals_score", kept });
+      expect(state.goal).toBeNull();
+      expect(state.counters[kept ? "goals_kept" : "goals_missed"]).toBe(1);
+      expect(state.stress).toBe(40 + BALANCE.finals.cramStress - (kept ? BALANCE.goals.relief : 0));
+      expect(state.luck).toBe(kept ? BALANCE.goals.luck : 0);
+      expect(state.counters.allnighters).toBe(1);
+      expect(state.counters.goal_night_cards ?? 0).toBe(0);
+    },
+  );
+
+  test.each([BALANCE.goals.stressMax - 1, BALANCE.goals.stressMax])(
+    "steady checks post-strategy stress %i before the reward",
+    (stress) => {
+      const state = fixture();
+      state.goal = { id: "steady", base: goalBase(state) };
+      state.stress = stress - BALANCE.finals.zenStress;
+      prepareFinals(state);
+      takeFinals(state, "zen");
+      const kept = stress < BALANCE.goals.stressMax;
+      expect(state.finals?.result?.goal).toEqual({ id: "steady", kept });
+      expect(state.stress).toBe(stress - (kept ? BALANCE.goals.relief : 0));
+    },
+  );
+
+  test("the ask strategy's affinity gain is included in the roommate goal", () => {
+    const state = fixture();
+    state.npcs.ziheng.met = true;
+    state.npcs.ziheng.affinity = BALANCE.finals.askMin;
+    state.goal = { id: "roommate", base: goalBase(state) };
+    state.npcs.ziheng.affinity += BALANCE.goals.roommateAffinityGain - BALANCE.finals.askAffinity;
+    prepareFinals(state);
+    expect(takeFinals(state, "ask")).toBe(true);
+    expect(state.finals?.result?.goal).toEqual({ id: "roommate", kept: true });
+  });
+
+  test("cramming does not occupy a night slot or break an empty-nights goal", () => {
+    const state = fixture();
+    state.counters.goal_night_cards = 8;
+    state.goal = { id: "empty_nights", base: goalBase(state) };
+    prepareFinals(state);
+    takeFinals(state, "cram");
+    expect(state.counters.allnighters).toBe(1);
+    expect(state.counters.goal_night_cards).toBe(8);
+    expect(state.finals?.result?.goal).toEqual({ id: "empty_nights", kept: true });
+  });
+
+  test("a missed goal adds no penalty or random draws beyond ordinary finals", () => {
+    const state = fixture();
+    state.goal = { id: "no_skips", base: goalBase(state) };
+    const ordinary = structuredClone(state);
+    ordinary.goal = null;
+    prepareFinals(state);
+    prepareFinals(ordinary);
+    takeFinals(state, "cram");
+    takeFinals(ordinary, "cram");
+    expect(state.finals?.result?.goal).toEqual({ id: "no_skips", kept: false });
+    expect(state.rng).toEqual(ordinary.rng);
+    expect(state).toEqual({
+      ...ordinary,
+      counters: { ...ordinary.counters, goals_missed: 1 },
+      finals: {
+        ...ordinary.finals!,
+        result: { ...ordinary.finals!.result!, goal: { id: "no_skips", kept: false } },
+      },
+    });
+  });
+
+  test("kept rewards neither change the recorded grade nor advance extra RNG", () => {
+    const state = fixture();
+    state.sem_.skips = 0;
+    state.goal = { id: "no_skips", base: goalBase(state) };
+    const ordinary = structuredClone(state);
+    ordinary.goal = null;
+    prepareFinals(state);
+    prepareFinals(ordinary);
+    takeFinals(state, "zen");
+    takeFinals(ordinary, "zen");
+    expect(state.finals?.result?.goal).toEqual({ id: "no_skips", kept: true });
+    expect(state.scoresBySem).toEqual(ordinary.scoresBySem);
+    expect(state.gpaBySem).toEqual(ordinary.gpaBySem);
+    expect(state.rng).toEqual(ordinary.rng);
+  });
+
+  test("rejected and repeated strategies do not settle an active goal twice", () => {
+    const state = fixture();
+    state.goal = { id: "empty_nights", base: goalBase(state) };
+    prepareFinals(state);
+    const before = structuredClone(state);
+    expect(takeFinals(state, "ask")).toBe(false);
+    expect(state).toEqual(before);
+    expect(takeFinals(state, "cram")).toBe(true);
+    const settled = structuredClone(state);
+    expect(takeFinals(state, "zen")).toBe(false);
+    state.phase = "finals";
+    expect(takeFinals(state, "cram")).toBe(false);
+    expect({ ...state, phase: "finalsResult" }).toEqual(settled);
+    expect(state.counters.goals_kept).toBe(1);
   });
 });
 

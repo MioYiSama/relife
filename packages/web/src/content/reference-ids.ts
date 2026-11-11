@@ -1,6 +1,18 @@
 /** Save validation and shelf derivation must stay independent of content bodies.
- * Keep these IDs in sync with EVENTS/NIGHT_TOPICS/ITEMS; validate.test.ts enforces parity.
+ * Keep these IDs in sync with EVENTS/NIGHT_TOPICS/ITEMS/GOALS; validate.test.ts enforces parity.
  */
+export const GOAL_IDS: Readonly<Record<string, true>> = {
+  no_skips: true,
+  finals_score: true,
+  save_money: true,
+  combos: true,
+  roommate: true,
+  empty_nights: true,
+  fitness: true,
+  steady: true,
+  track_cards: true,
+  free_cards: true,
+};
 export const ITEM_IDS: Readonly<Record<string, true>> = {
   focus_headphones: true,
   desk_lamp: true,

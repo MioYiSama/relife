@@ -26,6 +26,7 @@ import {
   takeDueForcedEvent,
 } from "./events";
 import { prepareFinals, takeFinals } from "./finals";
+import { goalBase, goalOffer } from "./goals";
 import { applyLegacy } from "./legacy";
 import { mods, hasMod } from "./mods";
 import { pickRegrets } from "./regrets";
@@ -84,7 +85,7 @@ export function newRun(
     trackTier: null,
     gpaBySem: [],
     flags: { promise_active: false },
-    counters: {},
+    counters: { goal_night_cards: 0, goal_card_spent: 0, goals_kept: 0, goals_missed: 0 },
     sem_: { classes: 0, attended: 0, skips: 0, caught: 0, thesisCards: 0, finalsBonus: 0 },
     npcs: Object.fromEntries(
       (Object.keys(NPCS) as NpcId[]).map((id) => [
@@ -104,6 +105,7 @@ export function newRun(
     deskNote: null,
     nightTalk: null,
     promise: null,
+    goal: null,
     event: null,
     finals: null,
     breakState: null,
@@ -185,6 +187,10 @@ function semesterIntro(s: RunState): void {
     6: "ms_recheck",
   };
   if (ms[s.sem]) s.event = { def: milestone(s, ms[s.sem]!) };
+}
+function continueSemesterIntro(s: RunState): void {
+  if (s.event) s.phase = "event";
+  else startPlan(s);
 }
 function startPlan(s: RunState): void {
   prepareBoard(s);
@@ -375,11 +381,15 @@ export function reduce(state: RunState, a: Action): RunState {
       pickEvent(s);
       return s;
     }
+    case "takeGoal":
+      if (s.phase !== "semIntro" || s.goal !== null || !goalOffer(s).includes(a.id)) return state;
+      s.goal = { id: a.id, base: goalBase(s) };
+      continueSemesterIntro(s);
+      return s;
     case "ack": {
       switch (s.phase) {
         case "semIntro":
-          if (s.event) s.phase = "event";
-          else startPlan(s);
+          continueSemesterIntro(s);
           break;
         case "resolve":
           if (s.history.at(-1)?.cards.includes("nighttalk")) {

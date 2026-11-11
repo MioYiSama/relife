@@ -1,6 +1,7 @@
 // Shared contract for the Re:LIFE engine, content and UI.
 // Engine code (game/*) is pure: no React, DOM or network.
 import type { StickerId } from "../content/stickers.gen";
+import type { GoalBase, GoalId, GoalResult } from "./goals";
 
 export type { StickerId };
 
@@ -691,6 +692,7 @@ export interface FinalsState {
   askNpc?: NpcId;
   result?: {
     strategy: StrategyId;
+    goal: GoalResult | null;
     score: number;
     gp: number;
     caught?: boolean;
@@ -797,7 +799,8 @@ export interface RunState {
    * breakdowns failed edge retakePending chufen checksWon checksLost lowWins highLosses zao8Attended
    * rerollsUsed spent viral_seed selfcode gigs, `tag_<CardTag>` cards played per tag, `card_<CardId>` plays per card,
    * `combo_<ComboId>` triggers per combo; promises_kept / promises_broken settlements,
-   * promise_affinity_net signed actual affinity change from promises.
+   * promise_affinity_net signed actual affinity change from promises;
+   * goal_night_cards / goal_card_spent measure resolved cards, goals_kept / goals_missed settlements.
    */
   counters: Record<string, number>;
   sem_: SemStats;
@@ -818,6 +821,7 @@ export interface RunState {
   nightTalk: NightTalkState | null;
   /** Accepted after settlement; due at the end of the next planning week. */
   promise: { tag: CardTag; npc: NpcId } | null;
+  goal: { id: GoalId; base: GoalBase } | null;
   event: ActiveEvent | null;
   finals: FinalsState | null;
   breakState: BreakState | null;
@@ -886,6 +890,7 @@ export type Action =
   | { t: "joinClubs"; ids: ClubId[] }
   | { t: "reroll" }
   | { t: "ack" }
+  | { t: "takeGoal"; id: GoalId }
   | { t: "finalsStrategy"; id: StrategyId }
   | { t: "pickBreak"; id: BreakId; sub?: "mountain" | "sea" | "city" }
   | { t: "buyItem"; id: ItemId }

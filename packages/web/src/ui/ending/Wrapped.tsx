@@ -217,6 +217,11 @@ export function Wrapped() {
                   </motion.div>
                 ))}
               </div>
+              {(run.counters.goals_kept ?? 0) > 0 && (
+                <p className="mt-8 text-lg leading-8 sm:text-2xl">
+                  答应自己的事，有 <RollingNumber value={run.counters.goals_kept ?? 0} /> 件做到了。
+                </p>
+              )}
             </>
           )}
         </motion.div>

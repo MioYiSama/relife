@@ -5,6 +5,7 @@ import { NPCS } from "@/content/npcs";
 import { SCENES } from "@/content/scenes";
 import { STRATEGIES } from "@/content/strategies";
 import { BALANCE } from "@/game/balance";
+import { GOAL_BY_ID } from "@/game/goals";
 import type { StrategyId } from "@/game/types";
 import { sfx } from "@/lib/sfx";
 import { useGame } from "@/store/game";
@@ -107,6 +108,23 @@ export function Finals() {
               )}
             </div>
             {result.caught && <p className="text-orange mb-4">小抄被收走了。</p>}
+            {result.goal && (
+              <div className="border-hairline bg-paper mb-6 rounded-md border p-4 text-left">
+                <div className="flex items-center gap-3">
+                  <Sticker id={GOAL_BY_ID[result.goal.id].sticker} size={36} />
+                  <p className="min-w-0 flex-1 leading-7">{GOAL_BY_ID[result.goal.id].text}</p>
+                </div>
+                <div className="mt-3 flex min-h-12 justify-end">
+                  {stamped && (
+                    <Stamp
+                      className={`rounded-sm border-[3px] px-3 py-1 text-xl font-bold ${result.goal.kept ? "border-teal text-teal" : "border-ink-3 text-ink-3"}`}
+                    >
+                      {result.goal.kept ? "守住了" : "没守住"}
+                    </Stamp>
+                  )}
+                </div>
+              </div>
+            )}
             <Button
               variant="primary"
               data-primary

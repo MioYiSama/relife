@@ -2,10 +2,11 @@ import { describe, expect, test } from "vite-plus/test";
 
 import { EVENTS, ITEMS, NIGHT_TOPICS } from "@/content";
 import { DESK_BUILTIN } from "@/content/desk";
-import { EVENT_IDS, ITEM_IDS, NIGHT_TOPIC_IDS } from "@/content/reference-ids";
+import { EVENT_IDS, GOAL_IDS, ITEM_IDS, NIGHT_TOPIC_IDS } from "@/content/reference-ids";
 
 import { playUntil } from "../bot";
 import { newRun } from "../engine";
+import { GOALS, goalBase } from "../goals";
 import { lastRun } from "../summary";
 import type { EventDef, RunState } from "../types";
 import { sanitizeMeta, validRun } from "../validate";
@@ -13,6 +14,7 @@ import { sanitizeMeta, validRun } from "../validate";
 test("save-validation IDs match authored content without importing its bodies", () => {
   expect(Object.keys(EVENT_IDS).sort()).toEqual(EVENTS.map((event) => event.id).sort());
   expect(Object.keys(ITEM_IDS).sort()).toEqual(Object.keys(ITEMS).sort());
+  expect(Object.keys(GOAL_IDS).sort()).toEqual(GOALS.map((goal) => goal.id).sort());
   expect(Object.keys(NIGHT_TOPIC_IDS).sort()).toEqual(NIGHT_TOPICS.map((topic) => topic.id).sort());
 });
 
@@ -22,6 +24,30 @@ const fresh = () =>
     { runs: 0, lastRun: null, legacy: [], regretsResolved: 0 },
     { daily: false },
   );
+test("saved goals validate their active and receipt IDs and snapshot references", () => {
+  const state = fresh();
+  state.goal = { id: "no_skips", base: goalBase(state) };
+  expect(validRun(state)).toBe(true);
+  const invalid = JSON.parse(JSON.stringify(state));
+  invalid.goal.id = "removed_goal";
+  expect(validRun(invalid)).toBe(false);
+  invalid.goal.id = "no_skips";
+  invalid.goal.base.combos.removed_combo = 1;
+  expect(validRun(invalid)).toBe(false);
+  invalid.goal.base.combos = {};
+  invalid.goal.base.roommates[0].id = "removed_roommate";
+  expect(validRun(invalid)).toBe(false);
+  state.goal = null;
+  state.finals = {
+    options: ["zen"],
+    result: { strategy: "zen", score: 80, gp: 3, goal: { id: "no_skips", kept: true } },
+  };
+  expect(validRun(state)).toBe(true);
+  const invalidReceipt = JSON.parse(JSON.stringify(state));
+  invalidReceipt.finals.result.goal.id = "removed_goal";
+  expect(validRun(invalidReceipt)).toBe(false);
+});
+
 const plan = playUntil(fresh(), "grinder", "plan");
 const ended = playUntil(fresh(), "grinder", "ending");
 const scene: EventDef = {
@@ -50,7 +76,7 @@ const complete = () => {
   state.finals = {
     options: ["ask"],
     askNpc: "duoduo",
-    result: { strategy: "ask", score: 1, gp: 1 },
+    result: { strategy: "ask", score: 1, gp: 1, goal: null },
   };
   state.items = ["thermos"];
   state.breakState = {

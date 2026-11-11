@@ -2,6 +2,7 @@ import { MAJORS } from "@/content/majors";
 
 import { BALANCE, clamp } from "./balance";
 import { applyEffects, queue } from "./effects";
+import { settleGoal } from "./goals";
 import { hasMod, mulMod, sumMod } from "./mods";
 import { int, random } from "./rng";
 import type { NpcId, RunState, StrategyId } from "./types";
@@ -116,6 +117,7 @@ export function takeFinals(state: RunState, id: StrategyId): boolean {
   state.gpaBySem[state.sem] = gp;
   finals.result = {
     strategy: id,
+    goal: null,
     score,
     gp,
     ...(caught ? { caught: true } : {}),
@@ -135,6 +137,7 @@ export function takeFinals(state: RunState, id: StrategyId): boolean {
   if (!isDefense && gp >= F.scholarshipGp) {
     applyEffects(state, [{ flag: "scholarship" }, { flag: "scholarship_pending" }]);
   }
+  finals.result.goal = settleGoal(state);
   state.phase = "finalsResult";
   return true;
 }

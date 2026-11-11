@@ -10,6 +10,7 @@ import { available, shopOffer } from "./breaks";
 import { matches } from "./cond";
 import { choiceViews, newRun, placeTargets, reduce } from "./engine";
 import { checkProbability } from "./events";
+import { goalOffer } from "./goals";
 import { sfc32, xmur3 } from "./rng";
 import type {
   Action,
@@ -293,6 +294,12 @@ function nextAction(state: RunState, policy: Policy, random: Random): Action {
         remaining.splice(remaining.indexOf(id), 1);
       }
       return { t: "pickTalents", ids };
+    }
+    case "semIntro": {
+      const offers = goalOffer(state);
+      return policy === "random" && offers.length > 0 && random() < BALANCE.goals.randomTakeChance
+        ? { t: "takeGoal", id: pick(offers, random) }
+        : { t: "ack" };
     }
     case "plan":
       return planAction(state, policy, random);

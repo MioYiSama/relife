@@ -9,6 +9,7 @@ import { REGRETS } from "@/content/regrets";
 import { NPC_ART } from "@/content/scenes";
 import { TALENTS } from "@/content/talents";
 import { ATTRS, gpa } from "@/game/balance";
+import { GOAL_BY_ID } from "@/game/goals";
 import { regretDone } from "@/game/regrets";
 import { fill, semLabel, turnLabel } from "@/game/summary";
 import type { AttrId, RunState } from "@/game/types";
@@ -227,6 +228,14 @@ export function Shell({ children }: { children: ReactNode }) {
           <Stat id="money" value={run.money} compact />
         </div>
       </div>
+      {run.goal && (
+        <div className="mx-auto max-w-[688px] px-3 pt-4 min-[1200px]:px-6 md:px-6 lg:max-w-[1320px] lg:px-4 lg:pt-6">
+          <div className="border-hairline bg-canvas text-ink-2 inline-flex max-w-full items-center gap-2 rounded-lg border px-3 py-2 text-sm leading-6">
+            <Sticker id={GOAL_BY_ID[run.goal.id].sticker} size={24} />
+            <span className="min-w-0 break-words">{GOAL_BY_ID[run.goal.id].text}</span>
+          </div>
+        </div>
+      )}
       <div className="shell-columns">
         <aside className="shell-left">
           <Profile run={run} />

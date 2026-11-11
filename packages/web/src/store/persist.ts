@@ -45,6 +45,14 @@ function normalizePromise(run: RunState): void {
   if (run.event?.rerollBase) normalizePromise(run.event.rerollBase);
 }
 
+function normalizeGoals(run: RunState): void {
+  run.goal ??= null;
+  for (const key of ["goal_night_cards", "goal_card_spent", "goals_kept", "goals_missed"])
+    run.counters[key] ??= 0;
+  if (run.finals?.result) run.finals.result.goal ??= null;
+  if (run.event?.rerollBase) normalizeGoals(run.event.rerollBase);
+}
+
 export function readRun(): RunState | null {
   const value = readStored(RUN_KEY);
   if (!value || typeof value !== "object" || !("v" in value) || value.v !== STORAGE_VERSION) {
@@ -65,6 +73,7 @@ export function readRun(): RunState | null {
   }
   normalizePromise(run);
   normalizeItems(run);
+  normalizeGoals(run);
   return run;
 }
 

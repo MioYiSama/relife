@@ -291,20 +291,26 @@ export function commitWeek(s: RunState): void {
       played.push(b.card);
       const effects = effectiveCardEffects(s, c, slot, coffee);
       if (c.special === "coffee") coffee++;
-      if (slot === "night") count(s, "allnighters");
+      if (slot === "night") {
+        count(s, "allnighters");
+        count(s, "goal_night_cards");
+      }
       if (c.thesis) s.sem_.thesisCards++;
       for (const tag of c.tags) {
         count(s, "tag_" + tag);
         s.flags["played_" + tag] = true;
       }
       count(s, "card_" + c.id);
+      const spentBefore = s.counters.spent ?? 0;
+      const deltas = applyEffects(s, effects);
+      count(s, "goal_card_spent", Math.max(0, (s.counters.spent ?? 0) - spentBefore));
       s.resolve.push({
         slot,
         kind: "card",
         label: c.name,
         sticker: c.sticker,
         fit: !!c.fit?.includes(slot),
-        deltas: applyEffects(s, effects),
+        deltas,
       });
     } else if (!b.class || b.class.skipped) {
       full = false;

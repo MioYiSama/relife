@@ -31,6 +31,8 @@ interface Simulation {
   promisesKept: number;
   promisesBroken: number;
   promiseAffinityNet: number;
+  goalsKept: number;
+  goalsMissed: number;
 }
 
 const simulations = {} as Record<Policy, Simulation>;
@@ -55,6 +57,8 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
         promisesKept: 0,
         promisesBroken: 0,
         promiseAffinityNet: 0,
+        goalsKept: 0,
+        goalsMissed: 0,
       };
       for (let index = 0; index < RUNS; index++) {
         const seed = `sim-${index}`;
@@ -88,6 +92,8 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
         result.promisesKept += state.counters.promises_kept ?? 0;
         result.promisesBroken += state.counters.promises_broken ?? 0;
         result.promiseAffinityNet += state.counters.promise_affinity_net ?? 0;
+        result.goalsKept += state.counters.goals_kept ?? 0;
+        result.goalsMissed += state.counters.goals_missed ?? 0;
       }
       result.gpas.sort((a, b) => a - b);
       result.medianGpa = (result.gpas[RUNS / 2 - 1]! + result.gpas[RUNS / 2]!) / 2;
@@ -131,6 +137,11 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
         promisesKept: simulations[policy].promisesKept / RUNS,
         promisesBroken: simulations[policy].promisesBroken / RUNS,
         promiseAffinityNet: simulations[policy].promiseAffinityNet / RUNS,
+        goalsKept: simulations[policy].goalsKept,
+        goalsMissed: simulations[policy].goalsMissed,
+        goalsKeptRate:
+          simulations[policy].goalsKept /
+          (simulations[policy].goalsKept + simulations[policy].goalsMissed || 1),
       })),
     );
   }, 0);
@@ -185,6 +196,18 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
       PRE_ITEMS_BASELINE_GRINDER_MEDIAN * 0.7,
     );
     expect(simulations.random.itemsBought / RUNS).toBeGreaterThanOrEqual(2);
+  });
+
+  test("optional goals settle for random players at the target kept rate", () => {
+    const { goalsKept, goalsMissed } = simulations.random;
+    expect(goalsKept + goalsMissed).toBeGreaterThan(0);
+    const rate = goalsKept / (goalsKept + goalsMissed);
+    expect(rate).toBeGreaterThanOrEqual(0.15);
+    expect(rate).toBeLessThanOrEqual(0.5);
+    for (const policy of ["grinder", "slacker"] as const) {
+      expect(simulations[policy].goalsKept).toBe(0);
+      expect(simulations[policy].goalsMissed).toBe(0);
+    }
   });
 
   test("authored arcs surface: arc beats per run and finished club arcs", () => {

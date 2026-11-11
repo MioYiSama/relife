@@ -3,10 +3,19 @@ import { describe, expect, test } from "vite-plus/test";
 import { CARDS } from "../../content/cards";
 import { COMBOS } from "../../content/combos";
 import { NPCS } from "../../content/npcs";
+import { TALENTS } from "../../content/talents";
 import { BALANCE, SLOTS } from "../balance";
-import { canCommit, emptyBoard, placeTargets, prepareBoard, rollcallProbability } from "../board";
+import {
+  canCommit,
+  cardPreview,
+  emptyBoard,
+  placeTargets,
+  prepareBoard,
+  rollcallProbability,
+} from "../board";
 import { applyEffects } from "../effects";
 import { newRun, reduce } from "../engine";
+import { sfc32 } from "../rng";
 import type { CardId, DeltaKey, RunState, SlotId } from "../types";
 
 function military(): RunState {
@@ -496,6 +505,136 @@ describe("weekly settlement", () => {
       id: "crisis_breakdown",
       due: { sem: 1, turn: 1 },
     });
+  });
+});
+
+describe("semester goal bookkeeping", () => {
+  test("previews, placement and unplacement do not count nights or card spending", () => {
+    const state = fixture();
+    state.counters.goal_night_cards = 4;
+    state.counters.goal_card_spent = 800;
+    const before = structuredClone(state);
+    cardPreview(state, "shop", "night");
+    expect(state).toEqual(before);
+    const placed = card(state, "shop", "night");
+    expect(placed.counters).toEqual(state.counters);
+    expect(placed.rng).toEqual(state.rng);
+    const unplaced = reduce(placed, { t: "unplace", slot: "night" });
+    expect(unplaced.counters).toEqual(state.counters);
+    const settled = reduce(unplaced, { t: "commitWeek" });
+    expect(settled.counters.goal_night_cards).toBe(4);
+    expect(settled.counters.goal_card_spent).toBe(800);
+  });
+
+  test.each([
+    { id: "rest", talents: [] },
+    { id: "astro_a", talents: [] },
+    { id: "rest", talents: ["yemao"] },
+  ] as const)(
+    "resolving $id with $talents counts an occupied night even without night stress",
+    ({ id, talents }) => {
+      const state = fixture();
+      state.talents = [...talents];
+      state.counters.goal_night_cards = 4;
+      const settled = reduce(card(state, id, "night"), { t: "commitWeek" });
+      expect(settled.counters.goal_night_cards).toBe(5);
+      expect(settled.counters.allnighters).toBe(1);
+      const before = structuredClone(settled);
+      expect(reduce(settled, { t: "commitWeek" })).toBe(settled);
+      expect(settled).toEqual(before);
+    },
+  );
+
+  test("day cards, blocked, idle and skipped night slots do not count as night cards", () => {
+    for (const night of [{ block: "tangping" }, {}, { class: { skipped: true } }] as const) {
+      const state = fixture();
+      state.board.night = structuredClone(night);
+      state.counters.roll_night = 1;
+      const settled = reduce(card(state, "rest", "am"), { t: "commitWeek" });
+      expect(settled.counters.goal_night_cards ?? 0).toBe(0);
+    }
+  });
+
+  test.each([0, 0xffffffff])(
+    "gross card spending includes costs, nested/chance losses and tag bonuses with one execution: %i",
+    (roll) => {
+      const originalCard = CARDS.rest;
+      const originalTalent = TALENTS.yemao;
+      CARDS.rest = {
+        ...originalCard,
+        cost: 11,
+        effects: [
+          { money: 100 },
+          { when: { flag: "goal_spending" }, then: [{ money: -17 }], else: [{ money: -999 }] },
+          { chance: 0.5, then: [{ money: -23 }], else: [{ money: -31 }] },
+        ],
+      };
+      TALENTS.yemao = {
+        ...originalTalent,
+        mods: [{ k: "tagBonus", tag: "rest", effects: [{ money: -7 }] }],
+      };
+      try {
+        const state = fixture();
+        state.talents = ["yemao"];
+        state.flags.goal_spending = true;
+        state.rng.misc = [roll, 0, 0, 0];
+        state.counters.spent = 500;
+        state.counters.goal_card_spent = 200;
+        const expectedRng = structuredClone(state.rng);
+        const chance = sfc32(expectedRng.misc);
+        const loss = 11 + 17 + (chance < 0.5 ? 23 : 31) + 7;
+        const planned = card(state, "rest", "am");
+        const input = structuredClone(planned);
+        cardPreview(planned, "rest", "am");
+        expect(planned).toEqual(input);
+        const settled = reduce(planned, { t: "commitWeek" });
+        expect(settled.counters.goal_card_spent).toBe(200 + loss);
+        expect(settled.counters.spent).toBe(500 + loss + BALANCE.economy.cost);
+        expect(delta(settled, "am", "money")).toBeGreaterThan(0);
+        expect(settled.rng).toEqual(expectedRng);
+        expect(planned).toEqual(input);
+        expect(settled.resolve.filter((step) => step.kind === "card")).toHaveLength(1);
+      } finally {
+        CARDS.rest = originalCard;
+        TALENTS.yemao = originalTalent;
+      }
+    },
+  );
+
+  test("living costs and external effects remain general spending, not card spending", () => {
+    const state = fixture();
+    state.counters.goal_card_spent = 90;
+    applyEffects(state, [{ money: -321 }, { money: 500 }]);
+    const settled = reduce(state, { t: "commitWeek" });
+    expect(settled.counters.spent).toBe(321 + BALANCE.economy.cost);
+    expect(settled.counters.goal_card_spent).toBe(90);
+    const earned = reduce(card(fixture(), "flyer", "pm"), { t: "commitWeek" });
+    expect(earned.counters.goal_card_spent ?? 0).toBe(0);
+  });
+
+  test("combo spending is excluded even when the combo is triggered by played cards", () => {
+    const original = COMBOS.sanjiantao;
+    COMBOS.sanjiantao = { ...original, effects: [{ money: -123 }] };
+    try {
+      let state = fixture();
+      state = card(state, "rest", "am");
+      state = card(state, "eat", "pm");
+      state = card(state, "game", "eve");
+      const settled = reduce(state, { t: "commitWeek" });
+      expect(settled.counters.combo_sanjiantao).toBe(1);
+      const cardLosses = settled.resolve
+        .filter((step) => step.kind === "card")
+        .flatMap((step) => step.deltas)
+        .reduce(
+          (sum, item) =>
+            sum + ("key" in item && item.key === "money" ? Math.max(0, -item.value) : 0),
+          0,
+        );
+      expect(settled.counters.goal_card_spent ?? 0).toBe(cardLosses);
+      expect(settled.counters.spent).toBe(cardLosses + 123 + BALANCE.economy.cost);
+    } finally {
+      COMBOS.sanjiantao = original;
+    }
   });
 });
 

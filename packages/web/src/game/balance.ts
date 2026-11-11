@@ -2,6 +2,21 @@ import type { AttrId, SlotId } from "./types";
 export const ATTRS: AttrId[] = ["xueshi", "renyuan", "tipo", "linggan", "yueli"];
 export const SLOTS: SlotId[] = ["zao8", "am", "pm", "eve", "night", "weekend"];
 export const BALANCE = {
+  goals: {
+    firstSem: 1,
+    lastSem: 6,
+    offerCount: 2,
+    relief: 8,
+    luck: 1,
+    finalsScore: 85,
+    moneyGain: 4000,
+    distinctCombos: 4,
+    roommateAffinityGain: 15,
+    tipoGain: 12,
+    stressMax: 35,
+    trackCards: 4,
+    randomTakeChance: 0.5,
+  },
   items: {
     prices: { cheap: 2500, standard: 20000, premium: 30000 },
     offerCount: 3,

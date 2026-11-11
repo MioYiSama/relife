@@ -6,7 +6,7 @@ import { deskText } from "@/content/desk";
 import { ENDINGS } from "@/content/endings";
 import { MAJORS } from "@/content/majors";
 import { NPCS } from "@/content/npcs";
-import { EVENT_IDS, ITEM_IDS, NIGHT_TOPIC_IDS } from "@/content/reference-ids";
+import { EVENT_IDS, GOAL_IDS, ITEM_IDS, NIGHT_TOPIC_IDS } from "@/content/reference-ids";
 import { REGRETS } from "@/content/regrets";
 import { SCENES } from "@/content/scenes";
 import { STRATEGIES } from "@/content/strategies";
@@ -196,6 +196,24 @@ export function validRun(state: RunState): boolean {
           npc(promise.npc),
       ),
     ) &&
+    optional(value.goal, (goal) =>
+      nullable(
+        goal,
+        (goal) =>
+          record(goal) &&
+          own(GOAL_IDS, goal.id) &&
+          record(goal.base) &&
+          array(
+            goal.base.roommates,
+            (roommate) =>
+              record(roommate) &&
+              npc(roommate.id) &&
+              NPCS[roommate.id as keyof typeof NPCS].roommate,
+          ) &&
+          record(goal.base.combos) &&
+          Object.keys(goal.base.combos).every((id) => own(COMBOS, id)),
+      ),
+    ) &&
     nullable(value.crush, (id) => member(["xinghe", "xiazhi"], id)) &&
     array(value.clubs, (item) => record(item) && own(CLUBS, item.id)) &&
     array(value.deck, card) &&
@@ -241,7 +259,18 @@ export function validRun(state: RunState): boolean {
         record(finals) &&
         array(finals.options, (id) => own(STRATEGIES, id)) &&
         optional(finals.askNpc, npc) &&
-        optional(finals.result, (result) => record(result) && own(STRATEGIES, result.strategy)),
+        optional(
+          finals.result,
+          (result) =>
+            record(result) &&
+            own(STRATEGIES, result.strategy) &&
+            optional(result.goal, (goal) =>
+              nullable(
+                goal,
+                (goal) => record(goal) && own(GOAL_IDS, goal.id) && typeof goal.kept === "boolean",
+              ),
+            ),
+        ),
     ) &&
     nullable(
       value.breakState,

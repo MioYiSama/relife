@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from "motion/react";
 
+import { GOAL_BY_ID, goalOffer } from "@/game/goals";
 import { semLabel } from "@/game/summary";
 import { sfx } from "@/lib/sfx";
 import { useGame } from "@/store/game";
@@ -10,6 +11,7 @@ export function SemIntro() {
   const dispatch = useGame((s) => s.dispatch);
   const reduced = useReducedMotion();
   const autumn = run.sem % 2 === 0;
+  const offers = goalOffer(run);
   return (
     <section
       className="border-hairline bg-canvas relative flex min-h-[620px] flex-col items-center justify-center overflow-hidden rounded-xl border px-5 py-16 text-center"
@@ -34,6 +36,23 @@ export function SemIntro() {
         <h1 className="text-[32px] leading-tight font-bold tracking-[-0.01em] sm:text-[40px]">
           {semLabel(run.sem)}
         </h1>
+        {offers.length > 0 && (
+          <div className="mx-auto mt-8 grid max-w-xl gap-3 sm:grid-cols-2">
+            {offers.map((id) => (
+              <Button
+                key={id}
+                className="min-h-32 flex-col gap-4 px-4 py-5"
+                onClick={() => {
+                  sfx("page");
+                  dispatch({ t: "takeGoal", id });
+                }}
+              >
+                <Sticker id={GOAL_BY_ID[id].sticker} size={36} />
+                <span className="w-full leading-7">{GOAL_BY_ID[id].text}</span>
+              </Button>
+            ))}
+          </div>
+        )}
         <Button
           variant="primary"
           data-primary

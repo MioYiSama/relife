@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/tes
 
 import { EVENTS } from "@/content";
 import { newRun } from "@/game/engine";
+import { goalBase } from "@/game/goals";
 import { createShopItems } from "@/game/shop";
 import type { MetaSnapshot, RunState } from "@/game/types";
 import { validRun } from "@/game/validate";
@@ -292,6 +293,155 @@ describe("run persistence", () => {
       expect(items.has(RUN_KEY)).toBe(false);
     },
   );
+});
+
+describe("semester goal save compatibility", () => {
+  const keys = ["goal_night_cards", "goal_card_spent", "goals_kept", "goals_missed"] as const;
+
+  function oldGoalFields(run: RunState): void {
+    Reflect.deleteProperty(run, "goal");
+    for (const key of keys) Reflect.deleteProperty(run.counters, key);
+    if (run.finals?.result) Reflect.deleteProperty(run.finals.result, "goal");
+  }
+
+  test.each(["semIntro", "plan", "finals", "finalsResult"] as const)(
+    "defaults old %s saves without adding a retroactive goal or changing stored data",
+    (phase) => {
+      const run = fresh();
+      run.phase = phase;
+      run.sem = 3;
+      run.money = 4321;
+      run.counters.spent = 987;
+      run.scoresBySem = [71, 82, 66];
+      run.gpaBySem = [2.7, 3.3, 2.3];
+      if (phase === "finals" || phase === "finalsResult") {
+        run.finals = {
+          options: ["cram", "zen"],
+          ...(phase === "finalsResult"
+            ? { result: { strategy: "zen" as const, score: 88, gp: 3.7, goal: null } }
+            : {}),
+        };
+      }
+      const expected = structuredClone(run);
+      oldGoalFields(run);
+      const serialized = JSON.stringify(run);
+      items.set(RUN_KEY, serialized);
+      const loaded = readRun();
+      expect(loaded).toEqual(expected);
+      expect(loaded!.goal).toBeNull();
+      for (const key of keys) expect(loaded!.counters[key]).toBe(0);
+      expect(loaded!.rng).toEqual(run.rng);
+      expect(items.get(RUN_KEY)).toBe(serialized);
+      expect(loaded!.v).toBe(1);
+      expect(STORAGE_VERSION).toBe(1);
+    },
+  );
+
+  test("defaults goals, counters and result receipts through outcome reroll snapshots", () => {
+    const run = fresh();
+    const base = fresh();
+    const nestedBase = fresh();
+    run.phase = "outcome";
+    base.phase = "event";
+    nestedBase.sem = 2;
+    nestedBase.finals = {
+      options: ["zen"],
+      result: { strategy: "zen", score: 77, gp: 3, goal: null },
+    };
+    base.event = { def: EVENTS[0]!, rerollBase: nestedBase };
+    run.event = {
+      def: EVENTS[0]!,
+      picked: 0,
+      result: { ok: false, text: [], deltas: [], canReroll: true },
+      rerollBase: base,
+    };
+    const expected = structuredClone(run);
+    for (const node of [run, base, nestedBase]) oldGoalFields(node);
+    const serialized = JSON.stringify(run);
+    items.set(RUN_KEY, serialized);
+    const loaded = readRun();
+    expect(loaded).toEqual(expected);
+    for (const node of [
+      loaded!,
+      loaded!.event!.rerollBase!,
+      loaded!.event!.rerollBase!.event!.rerollBase!,
+    ]) {
+      expect(node.goal).toBeNull();
+      for (const key of keys) expect(node.counters[key]).toBe(0);
+    }
+    expect(loaded!.event!.rerollBase!.event!.rerollBase!.finals!.result!.goal).toBeNull();
+    expect(items.get(RUN_KEY)).toBe(serialized);
+  });
+
+  test("defaults only missing counters and preserves accumulated values", () => {
+    const run = fresh();
+    run.counters.goal_night_cards = 13;
+    run.counters.goals_kept = 4;
+    Reflect.deleteProperty(run.counters, "goal_card_spent");
+    Reflect.deleteProperty(run.counters, "goals_missed");
+    writeRun(run);
+    expect(readRun()!.counters).toEqual({ ...run.counters, goal_card_spent: 0, goals_missed: 0 });
+  });
+
+  test("round-trips a detached active goal baseline and cumulative counters unchanged", () => {
+    const run = fresh();
+    run.phase = "plan";
+    run.sem = 4;
+    run.counters = {
+      goal_night_cards: 11,
+      goal_card_spent: 7200,
+      goals_kept: 2,
+      goals_missed: 1,
+      combo_juan: 5,
+      tag_track: 8,
+      breakdowns: 3,
+    };
+    run.goal = { id: "combos", base: goalBase(run) };
+    run.money += 500;
+    run.npcs[run.roommates[0]].affinity += 7;
+    run.counters.combo_juan = (run.counters.combo_juan ?? 0) + 1;
+    expect(writeRun(run)).toBe(true);
+    const loaded = readRun();
+    expect(loaded).toEqual(run);
+    expect(loaded!.goal).toEqual(run.goal);
+    expect(loaded!.goal!.base.combos.juan).toBe(5);
+    expect(loaded!.goal!.base.money).toBe(run.money - 500);
+  });
+
+  test.each([true, false])(
+    "round-trips the kept=%s receipt while the active goal stays cleared",
+    (kept) => {
+      const run = fresh();
+      run.phase = "finalsResult";
+      run.goal = null;
+      run.finals = {
+        options: ["zen"],
+        result: { strategy: "zen", score: 86, gp: 3.7, goal: { id: "finals_score", kept } },
+      };
+      run.counters[kept ? "goals_kept" : "goals_missed"] = 1;
+      expect(writeRun(run)).toBe(true);
+      expect(readRun()).toEqual(run);
+      expect(readRun()!.finals!.result!.goal).toEqual({ id: "finals_score", kept });
+    },
+  );
+
+  test("preserves active goals and receipts within nested reroll snapshots", () => {
+    const run = fresh();
+    const base = fresh();
+    const nestedBase = fresh();
+    run.goal = { id: "empty_nights", base: goalBase(run) };
+    base.goal = { id: "save_money", base: goalBase(base) };
+    base.counters.goal_card_spent = 321;
+    nestedBase.finals = {
+      options: ["zen"],
+      result: { strategy: "zen", score: 90, gp: 4, goal: { id: "no_skips", kept: true } },
+    };
+    nestedBase.counters.goals_kept = 1;
+    base.event = { def: EVENTS[0]!, rerollBase: nestedBase };
+    run.event = { def: EVENTS[0]!, rerollBase: base };
+    expect(writeRun(run)).toBe(true);
+    expect(readRun()).toEqual(run);
+  });
 });
 
 // Dynamic imports initialize the singleton only after each storage stub is installed.
