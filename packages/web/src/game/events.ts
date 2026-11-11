@@ -143,6 +143,7 @@ export function milestone(s: RunState, id: string): EventDef {
     );
   }
   if (id === "crisis_retake") e = getRetakeEvent(s.sem, MAJORS[s.majorId].difficulty);
+  if (e.pool === "crisis" && s.seen.includes(id) && e.again) e.text = [...e.again];
   return e;
 }
 function eligible(s: RunState, e: EventDef): boolean {
@@ -180,6 +181,14 @@ function tagWeight(s: RunState, e: EventDef): number {
 }
 function poolWeight(s: RunState, pool: (typeof FREE_POOLS)[number]): number {
   return BALANCE.events.pool[pool] * (pool === "rare" ? mulMod(s, "rareMul") : 1);
+}
+/** Consume one due entry; fixed milestones keep precedence in the normal picker. */
+export function takeDueForcedEvent(s: RunState): EventDef | undefined {
+  s.forcedQueue.sort((a, b) => a.due.sem * 3 + a.due.turn - (b.due.sem * 3 + b.due.turn));
+  const due = s.forcedQueue.findIndex((x) => x.due.sem * 3 + x.due.turn <= s.sem * 3 + s.turn);
+  if (due < 0) return undefined;
+  const [q] = s.forcedQueue.splice(due, 1);
+  return milestone(s, q!.id);
 }
 export function pickEvent(s: RunState): void {
   let e: EventDef | undefined;
@@ -227,14 +236,7 @@ export function pickEvent(s: RunState): void {
       ],
     };
   }
-  if (!e) {
-    s.forcedQueue.sort((a, b) => a.due.sem * 3 + a.due.turn - (b.due.sem * 3 + b.due.turn));
-    const due = s.forcedQueue.findIndex((x) => x.due.sem * 3 + x.due.turn <= s.sem * 3 + s.turn);
-    if (due >= 0) {
-      const [q] = s.forcedQueue.splice(due, 1);
-      e = milestone(s, q!.id);
-    }
-  }
+  if (!e) e = takeDueForcedEvent(s);
   if (!e) {
     const candidates = EVENTS.filter(
       (x) => !["milestone", "crisis", "ping"].includes(x.pool) && eligible(s, x),

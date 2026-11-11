@@ -1,7 +1,7 @@
 import { MAJORS } from "@/content/majors";
 
 import { BALANCE, clamp } from "./balance";
-import { applyEffects } from "./effects";
+import { applyEffects, queue } from "./effects";
 import { hasMod, mulMod, sumMod } from "./mods";
 import { int, random } from "./rng";
 import type { NpcId, RunState, StrategyId } from "./types";
@@ -125,7 +125,7 @@ export function takeFinals(state: RunState, id: StrategyId): boolean {
     if (score < F.pass) state.flags.defense_failed = true;
   } else if (score < F.pass) {
     applyEffects(state, [{ counter: "failed", add: 1 }]);
-    state.forcedQueue.push({ id: "crisis_retake", due: { sem: state.sem + 1, turn: 0 } });
+    queue(state, "crisis_retake", 3 - state.turn);
   } else {
     // Passing a semester while carrying a retake clears one 重修.
     if ((state.counters.retakePending ?? 0) > 0)

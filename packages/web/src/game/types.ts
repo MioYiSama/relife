@@ -418,6 +418,8 @@ export interface EventDef {
   /** multi-select or engine-driven screens */
   special?: "clubs";
   text: string[];
+  /** Replacement body after an earlier resolution of the same id in this run. */
+  again?: string[];
   choices: ChoiceDef[];
 }
 

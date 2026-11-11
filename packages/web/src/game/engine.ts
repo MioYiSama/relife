@@ -17,7 +17,14 @@ import { prepareBreak, takeBreak } from "./breaks";
 import { redraw } from "./deck";
 import { applyEffects } from "./effects";
 import { evaluateEnding } from "./endings";
-import { milestone, pickEvent, pickPing, resolveChoice, choiceViews } from "./events";
+import {
+  milestone,
+  pickEvent,
+  pickPing,
+  resolveChoice,
+  choiceViews,
+  takeDueForcedEvent,
+} from "./events";
 import { prepareFinals, takeFinals } from "./finals";
 import { applyLegacy } from "./legacy";
 import { mods, hasMod } from "./mods";
@@ -387,7 +394,16 @@ export function reduce(state: RunState, a: Action): RunState {
           } else if (s.flags.event_was_ping) {
             s.flags.event_was_ping = false;
             afterWeek(s);
-          } else if (!pickPing(s)) afterWeek(s);
+          } else {
+            const forced =
+              s.sem === 7 && ["ms_result", "ms_thesis", "ms_farewell"].includes(id)
+                ? takeDueForcedEvent(s)
+                : undefined;
+            if (forced) {
+              s.event = { def: forced };
+              s.phase = "event";
+            } else if (!pickPing(s)) afterWeek(s);
+          }
           break;
         }
         case "finalsResult":

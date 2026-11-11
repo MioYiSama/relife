@@ -202,6 +202,34 @@ describe("content registry", () => {
     expect(Object.keys(EVENT_BY_ID)).toHaveLength(EVENTS.length);
   });
 
+  test("allows absent or valid repeat bodies", () => {
+    const event = fixture();
+    expect(localErrors(event)).toEqual([]);
+    event.again = [...event.text];
+    expect(localErrors(event)).toEqual([]);
+  });
+
+  test.each([{ again: [] }, { again: ["", "  \n\t"] }])(
+    "rejects an empty repeat body %j",
+    ({ again }) => {
+      const event = fixture();
+      event.again = again;
+      expect(localErrors(event)).toContain(`${event.id}.again: requires non-empty repeat body`);
+    },
+  );
+
+  test("enforces body maxima and pronouns on repeat bodies", () => {
+    const event = fixture();
+    event.again = ["你".repeat(BALANCE.content.bodyMax + 1), "窗", "书", "灯"];
+    expect(localErrors(event)).toContain(`${event.id}.again: text exceeds 160 characters`);
+    expect(localErrors(event)).toContain(`${event.id}.again: text exceeds 3 paragraphs`);
+    event.again = ["他在窗边。", "她在书架旁。"];
+    expect(localErrors(event)).toEqual([
+      `${event.id}.again[0]: contains forbidden pronoun`,
+      `${event.id}.again[1]: contains forbidden pronoun`,
+    ]);
+  });
+
   test("rejects duplicate ids before registry indexing can hide them", () => {
     const original = EVENTS[0]!;
     expect(validateContent([...EVENTS, original])).toContain(`${original.id}: duplicate event id`);
@@ -401,6 +429,16 @@ describe("milestone and crisis variants", () => {
     changed.choices[0]!.label = "改一项";
     expect(EVENT_BY_ID.ms_sprint!.choices[0]!.check).toEqual(before);
     expect(EVENT_BY_ID.ms_sprint!.choices[0]!.label).not.toBe("改一项");
+  });
+
+  test("all ten crises and generated retakes have authored repeat bodies", () => {
+    expect(crises).toHaveLength(10);
+    for (const event of [...crises, getRetakeEvent(3, 2)]) {
+      expect(event.again?.join("").trim().length).toBeGreaterThanOrEqual(BALANCE.content.bodyMin);
+      expect(event.again?.join("").length).toBeLessThanOrEqual(BALANCE.content.bodyMax);
+      expect(event.again).not.toEqual(event.text);
+    }
+    expect(getRetakeEvent(3, 2).again).toEqual(EVENT_BY_ID.crisis_retake!.again);
   });
 
   test("uses previous-semester expectations plus major difficulty for retakes", () => {

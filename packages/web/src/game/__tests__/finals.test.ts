@@ -145,6 +145,38 @@ describe("finals grade boundaries", () => {
     expect(pass.forcedQueue).toEqual([]);
   });
 
+  test("a waiting retake keeps its original due date and other queued events", () => {
+    const state = fixture();
+    state.sem_.finalsBonus = 59 - 64;
+    state.counters.failed = 2;
+    const waiting = { id: "crisis_retake", due: { sem: 0, turn: 1 } };
+    const other = { id: "crisis_home", due: { sem: 3, turn: 1 } };
+    state.forcedQueue = [waiting, other];
+    prepareFinals(state);
+    expect(takeFinals(state, "zen")).toBe(true);
+    expect(state.finals?.result?.score).toBe(59);
+    expect(state.counters.failed).toBe(3);
+    expect(state.forcedQueue).toEqual([waiting, other]);
+    expect(state.forcedQueue[0]).toBe(waiting);
+  });
+
+  test.each([0, 2])("a failed turn %i queues a new retake for next semester turn zero", (turn) => {
+    const state = fixture();
+    state.sem = 2;
+    state.turn = turn;
+    state.attrs.xueshi += BALANCE.finals.perSem * state.sem;
+    state.sem_.finalsBonus = 59 - 64;
+    // A resolved retake does not prevent a later occurrence from being queued.
+    state.seen = ["crisis_retake"];
+    const other = { id: "crisis_home", due: { sem: 3, turn: 1 } };
+    state.forcedQueue = [other];
+    prepareFinals(state);
+    expect(takeFinals(state, "zen")).toBe(true);
+    expect(state.finals?.result?.score).toBe(59);
+    expect(state.counters.failed).toBe(1);
+    expect(state.forcedQueue).toEqual([other, { id: "crisis_retake", due: { sem: 3, turn: 0 } }]);
+  });
+
   test("edge counter includes sixty but excludes sixty-five", () => {
     expect(takeScore(59.999).counters.edge ?? 0).toBe(0);
     expect(takeScore(60).counters.edge).toBe(1);

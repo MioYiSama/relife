@@ -322,6 +322,10 @@ export function validateContent(events: readonly EventDef[] = EVENTS): string[] 
     seenEvents.add(at);
     prose(`${at}.title`, event.title);
     lines(`${at}.text`, event.text, limits.bodyMax, limits.paragraphMax);
+    if (event.again !== undefined) {
+      if (!event.again.join("").trim()) error(`${at}.again`, "requires non-empty repeat body");
+      lines(`${at}.again`, event.again, limits.bodyMax, limits.paragraphMax);
+    }
     condition(`${at}.when`, event.when);
     if (event.speaker) ref(`${at}.speaker`, event.speaker, NPCS, "NPC");
     if (event.arc)

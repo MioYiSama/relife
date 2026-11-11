@@ -1,11 +1,22 @@
 import { describe, expect, test } from "vite-plus/test";
 
+import { EVENT_BY_ID } from "@/content";
+import crises, { getRetakeEvent } from "@/content/events/crisis";
+import { MAJORS } from "@/content/majors";
+
 import { BALANCE } from "../balance";
 import { prepareBoard } from "../board";
 import { applyEffects } from "../effects";
 import { newRun, reduce, cardPreview } from "../engine";
-import { milestone, pickEvent, resolveChoice, checkProbability } from "../events";
-import type { EventDef } from "../types";
+import {
+  milestone,
+  pickEvent,
+  resolveChoice,
+  checkProbability,
+  choiceViews,
+  takeDueForcedEvent,
+} from "../events";
+import type { EventDef, RunState } from "../types";
 const fresh = () =>
   newRun("events", { runs: 0, lastRun: null, legacy: [], regretsResolved: 0 }, { daily: false });
 const scene: EventDef = {
@@ -23,6 +34,25 @@ const scene: EventDef = {
     },
   ],
 };
+const ping: EventDef = {
+  ...structuredClone(scene),
+  id: "test_ping",
+  kind: "ping",
+  pool: "ping",
+  choices: [{ label: "继续", ok: { text: ["继续"], effects: [] } }],
+};
+const finalSemester = (turn = 0) => {
+  const s = fresh();
+  s.aiEnabled = false;
+  s.sem = 7;
+  s.turn = turn;
+  s.trackTier = "F";
+  s.forcedQueue = [];
+  return s;
+};
+const chooseAvailable = (s: RunState) =>
+  reduce(s, { t: "choose", index: choiceViews(s).find((choice) => choice.available)!.index });
+
 describe("event orchestration", () => {
   test("fixed milestones displace rather than consume queued crises", () => {
     const s = fresh();
@@ -35,6 +65,145 @@ describe("event orchestration", () => {
     pickEvent(s);
     expect(s.event?.def.id).toBe("crisis_home");
     expect(s.forcedQueue).toHaveLength(0);
+  });
+  test.each(crises.map((event) => event.id))("repeats %s with only its body replaced", (id) => {
+    const s = fresh();
+    s.sem = 3;
+    const registry = structuredClone(EVENT_BY_ID[id]!);
+    const rng = structuredClone(s.rng);
+    const first = milestone(s, id);
+    expect(first.text).toEqual(registry.text);
+    expect(s.seen).not.toContain(id);
+    s.seen.push(id);
+    const repeated = milestone(s, id);
+    expect(repeated.text).toEqual(registry.again);
+    expect(repeated.text).not.toEqual(first.text);
+    expect(repeated.choices).toEqual(first.choices);
+    expect(repeated).toEqual({ ...first, text: registry.again });
+    if (id === "crisis_retake") {
+      expect(repeated.choices[0]!.check).toEqual(
+        getRetakeEvent(s.sem, MAJORS[s.majorId].difficulty).choices[0]!.check,
+      );
+    }
+    expect(s.seen).toEqual([id]);
+    expect(s.rng).toEqual(rng);
+    repeated.text[0] = "改动当前正文";
+    expect(EVENT_BY_ID[id]).toEqual(registry);
+    expect(milestone(s, id).text).toEqual(registry.again);
+  });
+  test("resolving home makes its next occurrence use repeat copy", () => {
+    const s = fresh();
+    s.phase = "event";
+    s.event = { def: milestone(s, "crisis_home") };
+    expect(s.event.def.text).toEqual(EVENT_BY_ID.crisis_home!.text);
+    expect(resolveChoice(s, s.event.def.choices.length - 1)).toBe(true);
+    expect(s.phase).toBe("outcome");
+    expect(s.seen).toContain("crisis_home");
+    expect(milestone(s, "crisis_home").text).toEqual(EVENT_BY_ID.crisis_home!.again);
+  });
+  test("result outcome remains visible until ack, then its due crisis starts without time or RNG movement", () => {
+    const s = finalSemester();
+    const waiting = { id: "crisis_breakdown", due: { sem: 7, turn: 0 } };
+    s.forcedQueue = [waiting];
+    pickEvent(s);
+    expect(s.event?.def.id).toBe("ms_result");
+    expect(s.forcedQueue).toEqual([waiting]);
+    const outcome = reduce(s, { t: "choose", index: 0 });
+    expect(outcome.phase).toBe("outcome");
+    expect(outcome.event?.def.id).toBe("ms_result");
+    expect(outcome.event?.result).toBeDefined();
+    expect(outcome.forcedQueue).toEqual([waiting]);
+    const next = reduce(outcome, { t: "ack" });
+    expect(next.phase).toBe("event");
+    expect(next.event).toEqual({ def: milestone(outcome, "crisis_breakdown") });
+    expect(next.event?.picked).toBeUndefined();
+    expect(next.event?.result).toBeUndefined();
+    expect(next.event?.rerollBase).toBeUndefined();
+    expect(next.forcedQueue).toEqual([]);
+    expect([next.sem, next.turn]).toEqual([7, 0]);
+    expect(next.rng).toEqual(outcome.rng);
+  });
+  test.each([
+    [1, "ms_thesis"],
+    [2, "ms_farewell"],
+  ] as const)(
+    "turn %i chains an overdue crisis after %s but retains future entries",
+    (turn, id) => {
+      const s = finalSemester(turn);
+      const future = { id: "crisis_home", due: { sem: 8, turn: 0 } };
+      const overdue = { id: "crisis_breakdown", due: { sem: 6, turn: 2 } };
+      s.forcedQueue = [future, overdue];
+      pickEvent(s);
+      expect(s.event?.def.id).toBe(id);
+      expect(s.forcedQueue).toEqual([future, overdue]);
+      const outcome = chooseAvailable(s);
+      expect(outcome.phase).toBe("outcome");
+      expect(outcome.event?.def.id).toBe(id);
+      expect(outcome.forcedQueue).toEqual([future, overdue]);
+      const next = reduce(outcome, { t: "ack" });
+      expect(next.phase).toBe("event");
+      expect(next.event?.def.id).toBe("crisis_breakdown");
+      expect(next.forcedQueue).toEqual([future]);
+      expect([next.sem, next.turn]).toEqual([7, turn]);
+      expect(next.rng).toEqual(outcome.rng);
+    },
+  );
+  test.each(["crisis_breakdown", "ms_cet"])(
+    "only one due %s chains before the guaranteed ping",
+    (id) => {
+      let s = finalSemester();
+      s.aiEnabled = true;
+      s.ai[7] = { ping: structuredClone(ping) };
+      s.attrs.xueshi = 100;
+      s.rng.checks = [0, 0, 0, 0];
+      const second = { id: "crisis_home", due: { sem: 7, turn: 0 } };
+      s.forcedQueue = [second, { id, due: { sem: 6, turn: 2 } }];
+      pickEvent(s);
+      s = reduce(chooseAvailable(s), { t: "ack" });
+      expect(s.phase).toBe("event");
+      expect(s.event?.def.id).toBe(id);
+      expect(s.forcedQueue).toEqual([second]);
+      expect(s.ai[7]?.usedPing).toBeUndefined();
+      s = reduce(chooseAvailable(s), { t: "ack" });
+      expect(s.phase).toBe("ping");
+      expect(s.event?.def.id).toBe(ping.id);
+      expect(s.ai[7]?.usedPing).toBe(true);
+      expect(s.forcedQueue).toEqual([second]);
+      expect([s.sem, s.turn]).toEqual([7, 0]);
+      s = reduce(chooseAvailable(s), { t: "ack" });
+      expect([s.sem, s.turn]).toEqual([7, 1]);
+      expect(s.phase).toBe("plan");
+      expect(s.forcedQueue).toEqual([second]);
+    },
+  );
+  test.each([0, 1, 2])("turn %i shows ping directly when no forced event is due", (turn) => {
+    const s = finalSemester(turn);
+    s.aiEnabled = true;
+    s.ai[7] = { ping: structuredClone(ping) };
+    const future = { id: "crisis_home", due: { sem: 8, turn: 0 } };
+    s.forcedQueue = [future];
+    pickEvent(s);
+    const next = reduce(chooseAvailable(s), { t: "ack" });
+    expect(next.phase).toBe("ping");
+    expect(next.event?.def.id).toBe(ping.id);
+    expect(next.forcedQueue).toEqual([future]);
+    expect([next.sem, next.turn]).toEqual([7, turn]);
+  });
+  test("taking a due entry keeps tie ordering, ignores future entries and does not activate it", () => {
+    const s = finalSemester();
+    const first = { id: "ms_cet", due: { sem: 6, turn: 2 } };
+    const tied = { id: "crisis_home", due: { sem: 6, turn: 2 } };
+    const future = { id: "crisis_sick", due: { sem: 7, turn: 1 } };
+    s.forcedQueue = [future, first, tied];
+    const before = structuredClone(s);
+    expect(takeDueForcedEvent(s)?.id).toBe("ms_cet");
+    expect(s.forcedQueue).toEqual([tied, future]);
+    expect(s.event).toEqual(before.event);
+    expect(s.phase).toBe(before.phase);
+    expect(s.rng).toEqual(before.rng);
+    expect(takeDueForcedEvent(s)?.id).toBe("crisis_home");
+    expect(takeDueForcedEvent(s)).toBeUndefined();
+    expect(s.forcedQueue).toEqual([future]);
   });
   test("AI injection never advances any RNG stream", () => {
     const s = fresh();
