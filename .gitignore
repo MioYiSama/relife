@@ -5,3 +5,5 @@ qoder/**
 !qoder/README.md
 
 .DS_Store
+.env*
+!.env.example
