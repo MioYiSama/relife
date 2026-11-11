@@ -7,7 +7,11 @@
     "web:dev": "vpr -C packages/web dev",
     "web:build": "vpr -C packages/web build",
     "web:test": "vpr -C packages/web test",
-    "server:test": "vpr -C packages/server test"
+    "server:test": "vpr -C packages/server test",
+    "web:test:sim": "vpr -C packages/web test:sim",
+    "test": "pnpm web:test && pnpm server:test",
+    "test:all": "pnpm test && pnpm web:test:sim",
+    "check": "vp check"
   },
   "devDependencies": {
     "typescript": "catalog:",

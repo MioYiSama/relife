@@ -22,7 +22,7 @@ interface Simulation {
 
 const simulations = {} as Record<Policy, Simulation>;
 
-describe("M3.4: real-action policy simulations", () => {
+describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulations", () => {
   beforeAll(() => {
     for (const policy of POLICIES) {
       const result: Simulation = {

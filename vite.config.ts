@@ -2,11 +2,13 @@ import { defineConfig } from "vite-plus";
 
 const ignorePatterns = [
   ".agents",
+  "plans",
   "packages/web/src/routeTree.gen.ts",
   "packages/web/src/assets/stickers.svg",
   "packages/web/src/content/stickers.gen.ts",
   "DESIGN.md",
-  "RE_LIFE_PLAN.md",
+  "docs/RE_LIFE_PLAN_01.md",
+  "plans",
 ];
 
 export default defineConfig({
