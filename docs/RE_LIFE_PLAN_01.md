@@ -576,7 +576,7 @@ interface Dossier {
 | major | 24 | `content/events/major.ts` |
 | track | 18（6 方向 × 3） | `content/events/track.ts` |
 | crisis | 10 | `content/events/crisis.ts` |
-| rare | 14：`rare_senior`、`rare_deja_vu_1..3`、`rare_lottery`、星探、午夜图书馆、外星文明讲座、捡到钱包、时间胶囊、锦鲤、宿舍断电夜、大雪停课、校长同款外套 | `content/events/rare.ts` |
+| rare | 16：`rare_senior`、仅队列触发的 `rare_senior_kept` / `rare_senior_declined`、`rare_deja_vu_1..3`、`rare_lottery`、星探、午夜图书馆、外星文明讲座、捡到钱包、时间胶囊、锦鲤、宿舍断电夜、大雪停课、校长同款外套 | `content/events/rare.ts` |
 | daily | 60：宿舍 12、课堂 10、食堂 8（含王姨三段）、图书馆 6、校园 8、抢课与网课 6、钱 5、身体 5 | `content/events/daily-<场景>.ts` |
 | ping | 40：室友 18、家里 8、班群 8、心动对象 6 | `content/events/pings.ts` |
 | 夜谈兜底 | 12 个话题 | `content/events/nighttalk.ts` |

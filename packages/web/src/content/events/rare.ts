@@ -1,6 +1,80 @@
+import { BALANCE } from "@/game/balance";
 import type { EventDef } from "@/game/types";
 
 const events: EventDef[] = [
+  // This sentinel is never set: queues bypass when; weight zero alone permits all-zero draws.
+  {
+    id: "rare_senior_kept",
+    kind: "scene",
+    pool: "rare",
+    title: "借来的一周",
+    scene: "library",
+    sticker: "books",
+    weight: 0,
+    when: { flag: "senior_queue_only" },
+    text: [
+      "你在图书馆整理旧本子，那张借书单又掉出来。纸上的安排已经照着过了好几个学期，连周末先去哪里，你都快不用想了。你把现在的课表摊在旁边，发现留给自己的空格越来越少。这份安排确实帮过忙，只是这次，你想看看它还适不适合。",
+    ],
+    choices: [
+      {
+        label: "继续留着安排",
+        when: { flag: "senior_kept" },
+        ok: {
+          text: [
+            "你把借书单重新夹好，在空白处添上自己的安排。那张牌继续留着，腾出整周空闲的念头先放一放。",
+          ],
+          effects: [],
+        },
+      },
+      {
+        label: "移出同类安排牌",
+        when: { flag: "senior_kept" },
+        sayNo: true,
+        ok: {
+          text: [
+            "你把这类安排牌全部移出，后来拿到的同款也不留，再将旧纸夹回书里。牌少了一种，周末却终于有一块不用提前填满的空白。",
+          ],
+          // The inherited card ID is bound on a cloned template at queue delivery.
+          effects: [{ stress: BALANCE.events.senior.removeStress }],
+        },
+      },
+    ],
+  },
+  {
+    id: "rare_senior_declined",
+    kind: "scene",
+    pool: "rare",
+    title: "夹页里的新字",
+    scene: "library",
+    sticker: "books",
+    weight: 0,
+    when: { flag: "senior_queue_only" },
+    text: [
+      "你又借到那本旧书，卷角的借书单还夹在原来那一页。你没有照着那份安排过日子，本子里倒攒下了不少自己的改动：没赶上的讲座、临时约成的晚饭，还有终于空出来的周末。你撕下一张便签，想给下一位翻书的人留句话，却不想再替谁排好一周。",
+    ],
+    choices: [
+      {
+        label: "留一句自己的话",
+        when: { flag: "senior_declined" },
+        ok: {
+          text: [
+            "你写下这学期最想记住的一件小事，把便签夹在旧纸后面。没有课程表，也没有要求照做的叮嘱。",
+          ],
+          effects: [{ attr: "yueli", add: BALANCE.events.senior.noteYueli }],
+        },
+      },
+      {
+        label: "叫室友一起写",
+        when: { flag: "senior_declined" },
+        ok: {
+          text: [
+            "你把便签带回宿舍，三种笔迹挤满了纸角。第二天，你把这张有点吵的纸夹回书里，没再抄一份自己的安排。",
+          ],
+          effects: [{ npc: "roommates", add: BALANCE.events.senior.noteAffinity }],
+        },
+      },
+    ],
+  },
   {
     id: "rare_deja_vu_1",
     kind: "scene",

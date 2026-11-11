@@ -43,6 +43,7 @@ export function choiceViews(s: RunState): ChoiceView[] {
 }
 export function milestone(s: RunState, id: string): EventDef {
   let e = structuredClone(EVENT_BY_ID[id]!);
+  if (id === "rare_senior_kept") e = seniorKept(s, e);
   if (["ms_midway", "ms_sprint", "ms_result"].includes(id)) {
     if (id === "ms_result" && s.trackTier === null) rollTrackResult(s);
     e = getTrackMilestone(
@@ -190,6 +191,12 @@ export function takeDueForcedEvent(s: RunState): EventDef | undefined {
   const [q] = s.forcedQueue.splice(due, 1);
   return milestone(s, q!.id);
 }
+function seniorKept(s: RunState, event: EventDef): EventDef {
+  const last = s.meta.lastRun;
+  if (!last) throw new Error("Senior follow-up requires the captured previous run");
+  event.choices[1]!.ok.effects.unshift({ removeCard: last.topCardId });
+  return event;
+}
 export function pickEvent(s: RunState): void {
   let e: EventDef | undefined;
   const schedule: Record<string, string> = {
@@ -222,15 +229,26 @@ export function pickEvent(s: RunState): void {
           label: "收好这份安排",
           ok: {
             text: ["你把旧纸抚平，夹在自己的本子里。某个陌生人的一周，成了你这周的新选项。"],
-            effects: [{ addCard: last.topCardId }],
+            effects: [
+              { addCard: last.topCardId },
+              { flag: "senior_kept" },
+              { queue: "rare_senior_kept", delay: BALANCE.events.senior.delay },
+            ],
           },
         },
         {
-          label: "抄下再归还",
+          label: "放回去，走自己的",
           sayNo: true,
           ok: {
-            text: ["你把名字和安排抄在书页边，把借书单放回原处。下一位翻到这里的人也会看见。"],
-            effects: [{ addCard: last.topCardId }, { attr: "yueli", add: 2 }, { stress: 2 }],
+            text: [
+              "你把借书单放回夹页，合上书。晚上的安排还空着，你打算去看看自己一直没去过的地方。",
+            ],
+            effects: [
+              { luck: BALANCE.events.senior.declineLuck },
+              { attr: "yueli", add: BALANCE.events.senior.declineYueli },
+              { flag: "senior_declined" },
+              { queue: "rare_senior_declined", delay: BALANCE.events.senior.delay },
+            ],
           },
         },
       ],

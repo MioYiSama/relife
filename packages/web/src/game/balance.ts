@@ -219,6 +219,14 @@ export const BALANCE = {
     noneClubStress: -5,
     contestMoney: 2000,
     transferGpa: 3.3,
+    senior: {
+      delay: 13,
+      declineLuck: 2,
+      declineYueli: 3,
+      removeStress: -4,
+      noteYueli: 2,
+      noteAffinity: 2,
+    },
   },
   finals: {
     base: 70,

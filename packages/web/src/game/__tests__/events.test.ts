@@ -1,11 +1,13 @@
-import { describe, expect, test } from "vite-plus/test";
+import { describe, expect, test, vi } from "vite-plus/test";
 
 import { EVENT_BY_ID } from "@/content";
 import crises, { getRetakeEvent } from "@/content/events/crisis";
 import { MAJORS } from "@/content/majors";
+import { readRun, RUN_KEY } from "@/store/persist";
 
 import { BALANCE } from "../balance";
 import { prepareBoard } from "../board";
+import { matches } from "../cond";
 import { applyEffects } from "../effects";
 import { newRun, reduce, cardPreview } from "../engine";
 import {
@@ -52,6 +54,188 @@ const finalSemester = (turn = 0) => {
 };
 const chooseAvailable = (s: RunState) =>
   reduce(s, { t: "choose", index: choiceViews(s).find((choice) => choice.available)!.index });
+
+const seniorRun = () => {
+  const s = fresh();
+  s.meta = {
+    ...s.meta,
+    runs: 1,
+    lastRun: {
+      name: "旧同学",
+      majorId: "cs",
+      endingId: "ordinary",
+      topCardId: "coffee",
+      track: "job",
+      attrs: { xueshi: 30, renyuan: 25, tipo: 20, linggan: 35, yueli: 40 },
+      flags: { own_choice: true },
+      counters: { cardsPlayed: 12 },
+    },
+  };
+  s.sem = 0;
+  s.turn = 2;
+  s.phase = "plan";
+  s.talents = [];
+  s.luck = 0;
+  s.stress = 20;
+  s.attrs.yueli = 20;
+  s.forcedQueue = [];
+  for (const id of s.roommates) s.npcs[id].affinity = 20;
+  return s;
+};
+const seniorBranches = [
+  { index: 0, flag: "senior_kept", otherFlag: "senior_declined", id: "rare_senior_kept" },
+  { index: 1, flag: "senior_declined", otherFlag: "senior_kept", id: "rare_senior_declined" },
+] as const;
+function assertSeniorChoice(s: RunState, index: number): void {
+  const before = structuredClone(s);
+  const branch = seniorBranches[index]!;
+  expect(resolveChoice(s, index)).toBe(true);
+  const cardsAfter = [...s.deck, ...s.discard, ...s.hand].filter((id) => id === "coffee").length;
+  const cardsBefore = [...before.deck, ...before.discard, ...before.hand].filter(
+    (id) => id === "coffee",
+  ).length;
+  expect(cardsAfter - cardsBefore).toBe(index === 0 ? 1 : 0);
+  expect(s.flags[branch.flag]).toBe(true);
+  expect(s.flags[branch.otherFlag]).toBeUndefined();
+  expect(s.luck - before.luck).toBe(index === 0 ? 0 : 2);
+  expect(s.attrs.yueli - before.attrs.yueli).toBe(index === 0 ? 0 : 3);
+  expect(s.stress).toBe(before.stress);
+  expect(s.flags.said_no).toBe(index === 0 ? undefined : true);
+  expect(s.forcedQueue).toEqual([{ id: branch.id, due: { sem: 5, turn: 0 } }]);
+  expect(s.meta).toEqual(before.meta);
+}
+
+describe("senior's timetable", () => {
+  test.each(seniorBranches)("initial choice $index has its own reward and queue", ({ index }) => {
+    const s = seniorRun();
+    pickEvent(s);
+    expect(s.event?.def.id).toBe("rare_senior");
+    assertSeniorChoice(s, index);
+  });
+
+  test.each(seniorBranches)(
+    "defers $id past the fixed milestone and delivers once",
+    ({ index, id }) => {
+      const s = seniorRun();
+      pickEvent(s);
+      resolveChoice(s, index);
+      s.sem = 5;
+      s.turn = 0;
+      pickEvent(s);
+      expect(s.event?.def.id).toBe("ms_midway");
+      expect(s.forcedQueue).toEqual([{ id, due: { sem: 5, turn: 0 } }]);
+      resolveChoice(s, 0);
+      s.turn = 1;
+      pickEvent(s);
+      expect(s.event?.def.id).toBe(id);
+      expect(s.forcedQueue).toEqual([]);
+      expect(resolveChoice(s, 0)).toBe(true);
+      expect(s.seen.filter((seen) => seen === id)).toHaveLength(1);
+      pickEvent(s);
+      expect(s.event?.def.id).not.toBe(id);
+      expect(s.forcedQueue).toEqual([]);
+    },
+  );
+
+  test.each([0, 1])("kept outcome %i preserves or removes every inherited card type", (index) => {
+    const s = seniorRun();
+    s.flags.senior_kept = true;
+    s.deck = ["coffee", "rest", "coffee"];
+    s.discard = ["lib", "coffee", "coffee"];
+    s.hand = ["coffee", "rest", null, "coffee"];
+    const before = structuredClone(s);
+    const template = structuredClone(EVENT_BY_ID.rare_senior_kept!);
+    s.event = { def: milestone(s, "rare_senior_kept") };
+    expect(s.event.def.choices[1]!.ok.effects).toEqual([{ removeCard: "coffee" }, { stress: -4 }]);
+    expect(resolveChoice(s, index)).toBe(true);
+    expect(s.deck).toEqual(index === 0 ? before.deck : ["rest"]);
+    expect(s.discard).toEqual(index === 0 ? before.discard : ["lib"]);
+    expect(s.hand).toEqual(index === 0 ? before.hand : [null, "rest", null, null]);
+    expect(s.stress).toBe(before.stress + (index === 0 ? 0 : -4));
+    expect(s.flags.senior_kept).toBe(true);
+    expect(s.meta).toEqual(before.meta);
+    expect(EVENT_BY_ID.rare_senior_kept).toEqual(template);
+    expect(template.choices[1]!.ok.effects).toEqual([{ stress: -4 }]);
+  });
+
+  test("kept materialization requires the captured previous run", () => {
+    expect(() => milestone(fresh(), "rare_senior_kept")).toThrow(
+      "Senior follow-up requires the captured previous run",
+    );
+  });
+
+  test.each([0, 1])("declined outcome %i exchanges experience for roommate affinity", (index) => {
+    const s = seniorRun();
+    s.flags.senior_declined = true;
+    const before = structuredClone(s);
+    s.event = { def: milestone(s, "rare_senior_declined") };
+    expect(resolveChoice(s, index)).toBe(true);
+    expect(s.attrs.yueli - before.attrs.yueli).toBe(index === 0 ? 2 : 0);
+    for (const id of s.roommates)
+      expect(s.npcs[id].affinity - before.npcs[id].affinity).toBe(index === 0 ? 0 : 2);
+    expect([s.deck, s.discard, s.hand]).toEqual([before.deck, before.discard, before.hand]);
+    expect(s.meta).toEqual(before.meta);
+    expect(s.desk).toEqual(before.desk);
+    expect(s.deskNote).toEqual(before.deskNote);
+    expect(s.stress).toBe(before.stress);
+  });
+
+  test.each([
+    { senior_kept: true },
+    { senior_declined: true },
+    { senior_kept: true, senior_declined: true },
+  ])("history %j never enables a random follow-up but queues bypass the sentinel", (flags) => {
+    for (const { id, flag } of seniorBranches) {
+      const s = seniorRun();
+      Object.assign(s.flags, flags);
+      for (const branch of seniorBranches)
+        expect(matches(s, EVENT_BY_ID[branch.id]!.when)).toBe(false);
+      s.flags[flag] = true;
+      s.sem = 5;
+      s.turn = 1;
+      s.forcedQueue = [{ id, due: { sem: 5, turn: 0 } }];
+      pickEvent(s);
+      expect(s.event?.def.id).toBe(id);
+      expect(s.forcedQueue).toEqual([]);
+      expect(resolveChoice(s, 0)).toBe(true);
+    }
+  });
+
+  test("pre-feature v1 saves load unchanged and resume either new choice", () => {
+    const oldRun = seniorRun();
+    const serialized = JSON.stringify(oldRun);
+    const storage = new Map([[RUN_KEY, serialized]]);
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      removeItem: (key: string) => storage.delete(key),
+    });
+    try {
+      const loaded = readRun();
+      expect(loaded).toEqual(oldRun);
+      expect(storage.get(RUN_KEY)).toBe(serialized);
+      expect(loaded?.flags.senior_kept).toBeUndefined();
+      expect(loaded?.flags.senior_declined).toBeUndefined();
+      expect(loaded?.forcedQueue).toEqual([]);
+      for (const { index, id } of seniorBranches) {
+        const s = structuredClone(loaded!);
+        pickEvent(s);
+        expect(s.event?.def.id).toBe("rare_senior");
+        assertSeniorChoice(s, index);
+        storage.set(RUN_KEY, JSON.stringify(s));
+        const queued = readRun();
+        expect(queued).toEqual(s);
+        queued!.sem = 5;
+        queued!.turn = 1;
+        pickEvent(queued!);
+        expect(queued!.event?.def.id).toBe(id);
+        storage.set(RUN_KEY, JSON.stringify(queued));
+        expect(readRun()).toEqual(queued);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
 
 describe("event orchestration", () => {
   test("fixed milestones displace rather than consume queued crises", () => {

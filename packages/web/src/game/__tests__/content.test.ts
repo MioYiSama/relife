@@ -180,7 +180,18 @@ describe("content registry", () => {
       expect(EVENTS.filter((event) => event.pool === pool)).toHaveLength(count);
     }
     // G10/C9's senior event is synthesized from the actual previous run.
-    expect(EVENTS.filter((event) => event.pool === "rare").length + 1).toBe(14);
+    expect(EVENTS.filter((event) => event.pool === "rare").length + 1).toBe(16);
+    for (const id of ["rare_senior_kept", "rare_senior_declined"]) {
+      expect(EVENT_BY_ID[id]).toMatchObject({
+        id,
+        kind: "scene",
+        pool: "rare",
+        scene: "library",
+        sticker: "books",
+        weight: 0,
+        when: { flag: "senior_queue_only" },
+      });
+    }
     expect(NIGHT_TOPICS).toHaveLength(12);
     for (const npc of [
       "ziheng",
