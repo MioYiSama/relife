@@ -14,9 +14,9 @@ export function readStored(key: string): unknown {
 }
 
 /** Storage can be unavailable in private mode or full; the live run remains usable. */
-export function writeStored(key: string, value: object): boolean {
+export function writeStored(key: string, value: object, version = STORAGE_VERSION): boolean {
   try {
-    localStorage.setItem(key, JSON.stringify({ ...value, v: STORAGE_VERSION }));
+    localStorage.setItem(key, JSON.stringify({ ...value, v: version }));
     return true;
   } catch {
     return false;
