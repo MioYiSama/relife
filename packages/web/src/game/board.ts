@@ -1,13 +1,38 @@
 import { CARDS } from "../content/cards";
 import { COMBOS } from "../content/combos";
 import { DESK_BUILTIN } from "../content/desk";
+import { NPCS } from "../content/npcs";
 import { BALANCE, SLOTS, clamp } from "./balance";
 import { combos } from "./combos";
 import { drawHand } from "./deck";
 import { applyEffects, count, queue } from "./effects";
 import { mods, mulMod, hasMod, sumMod } from "./mods";
 import { random, weighted, pick } from "./rng";
-import type { Board, CardDef, CardId, Delta, Effect, RunState, SlotId } from "./types";
+import type {
+  Board,
+  CardDef,
+  CardId,
+  CardTag,
+  Delta,
+  Effect,
+  RunState,
+  SlotId,
+  StickerId,
+} from "./types";
+const PROMISE_STICKERS: Record<CardTag, StickerId> = {
+  study: "books",
+  rest: "bed",
+  sport: "running-shoe",
+  eat: "cooked-rice",
+  phone: "mobile-phone",
+  game: "video-game",
+  fun: "shopping-bags",
+  work: "page-facing-up",
+  social: "shopping-bags",
+  club: "guitar",
+  track: "memo",
+  date: "love-letter",
+};
 export function emptyBoard(): Board {
   return { zao8: {}, am: {}, pm: {}, eve: {}, night: {}, weekend: {} };
 }
@@ -357,5 +382,26 @@ export function commitWeek(s: RunState): void {
   s.history.push({ sem: s.sem, turn: s.turn, stress: s.stress, full, cards: played });
   s.discard.push(...s.hand.filter((x) => x !== null), ...played);
   s.hand = s.hand.map(() => null);
+  if (s.promise) {
+    const { tag, npc } = s.promise;
+    const kept = !!s.flags["played_" + tag];
+    const deltas = applyEffects(s, [
+      { npc, add: kept ? BALANCE.promise.keep : -BALANCE.promise.miss },
+    ]);
+    count(s, kept ? "promises_kept" : "promises_broken");
+    count(
+      s,
+      "promise_affinity_net",
+      deltas.reduce((sum, delta) => sum + ("npc" in delta ? delta.value : 0), 0),
+    );
+    s.resolve.push({
+      kind: "promise",
+      label: `${NPCS[npc].name}：${kept ? "赴约了" : "没等到你"}`,
+      sticker: PROMISE_STICKERS[tag],
+      deltas,
+    });
+    s.promise = null;
+    s.flags.promise_active = false;
+  }
   s.phase = "resolve";
 }

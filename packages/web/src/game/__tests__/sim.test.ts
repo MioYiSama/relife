@@ -20,6 +20,9 @@ interface Simulation {
   medianGpa: number;
   arcBeats: number;
   clubFinales: number;
+  promisesKept: number;
+  promisesBroken: number;
+  promiseAffinityNet: number;
 }
 
 const simulations = {} as Record<Policy, Simulation>;
@@ -37,6 +40,9 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
         medianGpa: 0,
         arcBeats: 0,
         clubFinales: 0,
+        promisesKept: 0,
+        promisesBroken: 0,
+        promiseAffinityNet: 0,
       };
       for (let index = 0; index < RUNS; index++) {
         const seed = `sim-${index}`;
@@ -64,6 +70,9 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
         result.completedRuns++;
         result.arcBeats += Object.values(state.npcs).reduce((sum, npc) => sum + npc.beat, 0);
         if (state.clubs.some((club) => club.beat >= 3)) result.clubFinales++;
+        result.promisesKept += state.counters.promises_kept ?? 0;
+        result.promisesBroken += state.counters.promises_broken ?? 0;
+        result.promiseAffinityNet += state.counters.promise_affinity_net ?? 0;
       }
       result.gpas.sort((a, b) => a - b);
       result.medianGpa = (result.gpas[RUNS / 2 - 1]! + result.gpas[RUNS / 2]!) / 2;
@@ -94,6 +103,12 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
         averageDistinctCombos: simulations[policy].distinctComboTotal / RUNS,
         arcBeats: simulations[policy].arcBeats / RUNS,
         clubFinales: simulations[policy].clubFinales / RUNS,
+        promisesKeptTotal: simulations[policy].promisesKept,
+        promisesBrokenTotal: simulations[policy].promisesBroken,
+        promiseAffinityNetTotal: simulations[policy].promiseAffinityNet,
+        promisesKept: simulations[policy].promisesKept / RUNS,
+        promisesBroken: simulations[policy].promisesBroken / RUNS,
+        promiseAffinityNet: simulations[policy].promiseAffinityNet / RUNS,
       })),
     );
   }, 0);

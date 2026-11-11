@@ -56,7 +56,12 @@ export function applyEffects(s: RunState, effects: Effect[]): Delta[] {
       if (e.money < 0) count(s, "spent", -e.money);
     } else if ("luck" in e) add("luck", e.luck);
     else if ("track" in e) add("track", e.track);
-    else if ("npc" in e) {
+    else if ("promise" in e) {
+      if (s.promise) continue;
+      const npc = e.npc === "roommate_random" ? pick(s, "misc", s.roommates) : e.npc;
+      s.promise = { tag: e.promise, npc };
+      s.flags.promise_active = true;
+    } else if ("npc" in e) {
       const ids: NpcId[] =
         e.npc === "crush"
           ? s.crush

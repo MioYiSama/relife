@@ -286,6 +286,7 @@ export const BALANCE = {
   },
   breaks: { count: 3, winterMoney: 800, mountainTipo: 3, cityYueli: 2 },
   night: { affinityMin: -5, affinityMax: 10, stressMin: -10, stressMax: 5 },
+  promise: { keep: 8, miss: 4 },
 } as const;
 export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 export const gpa = (s: { gpaBySem: number[] }) =>

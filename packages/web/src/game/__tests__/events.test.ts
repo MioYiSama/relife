@@ -1,24 +1,26 @@
 import { describe, expect, test, vi } from "vite-plus/test";
 
-import { EVENT_BY_ID } from "@/content";
+import { EVENTS, EVENT_BY_ID } from "@/content";
 import crises, { getRetakeEvent } from "@/content/events/crisis";
 import { MAJORS } from "@/content/majors";
 import { readRun, RUN_KEY } from "@/store/persist";
 
-import { BALANCE } from "../balance";
-import { prepareBoard } from "../board";
+import { BALANCE, SLOTS } from "../balance";
+import { emptyBoard, prepareBoard } from "../board";
 import { matches } from "../cond";
 import { applyEffects } from "../effects";
 import { newRun, reduce, cardPreview } from "../engine";
 import {
   milestone,
   pickEvent,
+  pickPing,
   resolveChoice,
   checkProbability,
   choiceViews,
   takeDueForcedEvent,
 } from "../events";
-import type { EventDef, RunState } from "../types";
+import { STREAMS } from "../rng";
+import type { EventDef, RoommateId, RunState } from "../types";
 const fresh = () =>
   newRun("events", { runs: 0, lastRun: null, legacy: [], regretsResolved: 0 }, { daily: false });
 const scene: EventDef = {
@@ -234,6 +236,131 @@ describe("senior's timetable", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("promise invitations", () => {
+  const offers = ["sport", "eat", "study", "game", "social", "fun", "rest"] as const;
+  function isolatedOffer(tag: (typeof offers)[number], turn = 0): RunState {
+    const s = fresh();
+    const event = EVENT_BY_ID["ping_promise_" + tag]!;
+    s.sem = 1;
+    s.turn = turn;
+    s.phase = "plan";
+    s.aiEnabled = false;
+    s.roommates = [
+      event.speaker as RoommateId,
+      ...s.roommates.filter((npc) => npc !== event.speaker).slice(0, 2),
+    ] as RunState["roommates"];
+    s.seen = EVENTS.filter((e) => e.id !== event.id).map((e) => e.id);
+    s.rng.events = [0, 0, 0, 0];
+    return s;
+  }
+
+  test("concrete creation has no immediate affinity effect or RNG draws", () => {
+    const s = fresh();
+    const before = structuredClone(s);
+    expect(applyEffects(s, [{ promise: "study", npc: "ziheng" }])).toEqual([]);
+    expect(s.promise).toEqual({ tag: "study", npc: "ziheng" });
+    expect(s.flags.promise_active).toBe(true);
+    expect(s.npcs).toEqual(before.npcs);
+    expect(s.rng).toEqual(before.rng);
+    expect(applyEffects(s, [{ promise: "rest", npc: "roommate_random" }])).toEqual([]);
+    expect(s.promise).toEqual({ tag: "study", npc: "ziheng" });
+    expect(s.rng).toEqual(before.rng);
+  });
+
+  test("random roommate is resolved once on misc and stays fixed through settlement", () => {
+    let s = fresh();
+    s.talents = [];
+    const before = structuredClone(s);
+    expect(applyEffects(s, [{ promise: "rest", npc: "roommate_random" }])).toEqual([]);
+    const npc = s.promise!.npc;
+    expect(s.roommates).toContain(npc);
+    expect(s.npcs).toEqual(before.npcs);
+    expect(s.rng.misc).not.toEqual(before.rng.misc);
+    for (const stream of STREAMS.filter((stream) => stream !== "misc"))
+      expect(s.rng[stream]).toEqual(before.rng[stream]);
+    const after = structuredClone(s.rng);
+    applyEffects(s, [{ promise: "study", npc: "roommate_random" }]);
+    applyEffects(s, [{ promise: "study", npc: "ziheng" }]);
+    expect(s.rng).toEqual(after);
+    expect(s.promise).toEqual({ tag: "rest", npc });
+    s.phase = "plan";
+    s.board = emptyBoard();
+    for (const slot of SLOTS) s.board[slot].block = "tangping";
+    s.board.am = {};
+    s.hand = ["rest"];
+    s = reduce(s, { t: "place", hand: 0, slot: "am" });
+    const settled = reduce(s, { t: "commitWeek" });
+    expect(settled.resolve.at(-1)?.deltas).toEqual([{ npc, value: BALANCE.promise.keep }]);
+    expect(settled.promise).toBeNull();
+  });
+
+  test.each(offers)("%s invitation respects timing, roommates and the active guard", (tag) => {
+    for (const turn of [0, 1]) {
+      const s = isolatedOffer(tag, turn);
+      expect(pickPing(s)).toBe(true);
+      expect(s.event!.def.id).toBe("ping_promise_" + tag);
+      expect(choiceViews(s)[0]!.available).toBe(true);
+    }
+    const lastWeek = isolatedOffer(tag, 2);
+    expect(pickPing(lastWeek)).toBe(false);
+    const active = isolatedOffer(tag);
+    applyEffects(active, [{ promise: "rest", npc: "shenmo" }]);
+    expect(pickPing(active)).toBe(false);
+    const absent = isolatedOffer(tag);
+    const speaker = EVENT_BY_ID["ping_promise_" + tag]!.speaker!;
+    absent.roommates = (
+      ["ziheng", "duoduo", "xiaoman", "yiwei", "tangguo", "shenmo"] as RoommateId[]
+    )
+      .filter((npc) => npc !== speaker)
+      .slice(0, 3) as RunState["roommates"];
+    expect(pickPing(absent)).toBe(false);
+    const stale = isolatedOffer(tag);
+    expect(pickPing(stale)).toBe(true);
+    stale.turn = 2;
+    expect(resolveChoice(stale, 0)).toBe(false);
+    stale.turn = 1;
+    applyEffects(stale, [{ promise: "rest", npc: "shenmo" }]);
+    expect(resolveChoice(stale, 0)).toBe(false);
+  });
+
+  test("acceptance survives acknowledgment into next plan, not the accepting week's tags", () => {
+    let s = isolatedOffer("study");
+    expect(pickPing(s)).toBe(true);
+    s.flags.played_study = true;
+    s.talents = [];
+    s.npcs.ziheng.affinity = 40;
+    s = reduce(s, { t: "choose", index: 0 });
+    expect(s.phase).toBe("outcome");
+    expect(s.event!.result!.deltas).toEqual([]);
+    expect(s.promise).toEqual({ tag: "study", npc: "ziheng" });
+    expect(s.npcs.ziheng.affinity).toBe(40);
+    expect(s.counters.promises_kept ?? 0).toBe(0);
+    s = reduce(s, { t: "ack" });
+    expect(s.phase).toBe("plan");
+    expect(s.turn).toBe(1);
+    expect(s.promise).toEqual({ tag: "study", npc: "ziheng" });
+    expect(s.flags.played_study).toBeUndefined();
+    expect(s.flags.promise_active).toBe(true);
+    for (const slot of SLOTS) s.board[slot] = { block: "tangping" };
+    s = reduce(s, { t: "commitWeek" });
+    expect(s.counters.promises_broken).toBe(1);
+    expect(s.npcs.ziheng.affinity).toBe(40 - BALANCE.promise.miss);
+    expect(s.promise).toBeNull();
+  });
+
+  test.each(offers)("refusing %s costs no affinity and records said_no", (tag) => {
+    const s = isolatedOffer(tag);
+    expect(pickPing(s)).toBe(true);
+    const before = structuredClone(s.npcs);
+    expect(resolveChoice(s, 1)).toBe(true);
+    expect(s.flags.said_no).toBe(true);
+    expect(s.promise).toBeNull();
+    expect(s.flags.promise_active).toBe(false);
+    expect(s.npcs).toEqual(before);
+    expect(s.event!.result!.deltas).toEqual([]);
   });
 });
 

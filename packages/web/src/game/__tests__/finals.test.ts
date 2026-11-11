@@ -71,6 +71,7 @@ function fixture(): RunState {
     resolve: [],
     deskNote: null,
     nightTalk: null,
+    promise: null,
     event: null,
     finals: null,
     breakState: null,

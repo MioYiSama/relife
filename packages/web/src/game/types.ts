@@ -338,6 +338,7 @@ export type Effect =
   | { money: number }
   | { luck: number }
   | { track: number }
+  | { promise: CardTag; npc: NpcId | "roommate_random" }
   | { npc: NpcId | "crush" | "roommate_random" | "roommates"; add: number }
   | { meet: NpcId }
   | { flag: string; value?: boolean }
@@ -612,7 +613,7 @@ export type Board = Record<SlotId, BoardSlot>;
 
 export interface ResolveStep {
   slot?: SlotId;
-  kind: "class" | "skip" | "card" | "block" | "idle" | "combo" | "allowance" | "warn";
+  kind: "class" | "skip" | "card" | "block" | "idle" | "combo" | "allowance" | "warn" | "promise";
   label: string;
   sticker: StickerId;
   deltas: Delta[];
@@ -773,7 +774,8 @@ export interface RunState {
    * Run counters. Well-known keys: skips caught attended allnighters idle eat game work callHome dates
    * breakdowns failed edge retakePending chufen checksWon checksLost lowWins highLosses zao8Attended
    * rerollsUsed spent viral_seed selfcode gigs, `tag_<CardTag>` cards played per tag, `card_<CardId>` plays per card,
-   * `combo_<ComboId>` triggers per combo.
+   * `combo_<ComboId>` triggers per combo; promises_kept / promises_broken settlements,
+   * promise_affinity_net signed actual affinity change from promises.
    */
   counters: Record<string, number>;
   sem_: SemStats;
@@ -792,6 +794,8 @@ export interface RunState {
   /** desk note shown at end of resolve */
   deskNote: DeskMessage | null;
   nightTalk: NightTalkState | null;
+  /** Accepted after settlement; due at the end of the next planning week. */
+  promise: { tag: CardTag; npc: NpcId } | null;
   event: ActiveEvent | null;
   finals: FinalsState | null;
   breakState: BreakState | null;

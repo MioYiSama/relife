@@ -2,9 +2,10 @@ import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { CARDS } from "@/content/cards";
+import { NPCS } from "@/content/npcs";
 import { BALANCE, SLOTS } from "@/game/balance";
 import { canCommit, cardPreview, placeTargets } from "@/game/engine";
-import type { CardDef, ResolveStep, RunState, SlotId } from "@/game/types";
+import type { CardDef, CardTag, ResolveStep, RunState, SlotId, StickerId } from "@/game/types";
 import { sfx } from "@/lib/sfx";
 import { useGame } from "@/store/game";
 import { Button, EffectChips, STAT_VISUALS, Sticker, Tooltip, useHotkeys } from "@/ui/primitives";
@@ -18,6 +19,20 @@ const SLOT_NAMES: Record<SlotId, string> = {
   eve: "晚上",
   night: "深夜",
   weekend: "周末",
+};
+const PROMISE_TAGS: Record<CardTag, { name: string; sticker: StickerId }> = {
+  study: { name: "学习", sticker: "books" },
+  rest: { name: "休息", sticker: "bed" },
+  sport: { name: "运动", sticker: "running-shoe" },
+  eat: { name: "吃饭", sticker: "cooked-rice" },
+  phone: { name: "手机", sticker: "mobile-phone" },
+  game: { name: "游戏", sticker: "video-game" },
+  fun: { name: "放松", sticker: "shopping-bags" },
+  work: { name: "打工", sticker: "page-facing-up" },
+  social: { name: "社交", sticker: "shopping-bags" },
+  club: { name: "社团", sticker: "guitar" },
+  track: { name: "方向", sticker: "memo" },
+  date: { name: "约会", sticker: "love-letter" },
 };
 const CARD_SPRING = { type: "spring", stiffness: 380, damping: 32 } as const;
 const blockName = { junxun: "军训", biyeshe: "毕设", tangping: "躺平" } as const;
@@ -239,11 +254,22 @@ function PlanningBoard({ run }: { run: RunState }) {
     },
     run.phase === "plan",
   );
+  const promise = run.phase === "plan" ? run.promise : null;
   const skipped = SLOTS.filter((slot) => run.board[slot].class?.skipped);
   const tutorial = run.sem === 0 && run.turn === 0 && !firstPlaced;
   return (
     <LayoutGroup id={`week-${run.runId}-${run.sem}-${run.turn}`}>
       <section ref={section} className="week-board" aria-label="本周课表">
+        {promise && (
+          <span
+            className="week-promise"
+            role="note"
+            aria-label={`和${NPCS[promise.npc].name}约好${PROMISE_TAGS[promise.tag].name}`}
+          >
+            <Sticker id={PROMISE_TAGS[promise.tag].sticker} size={20} />
+            {NPCS[promise.npc].name}
+          </span>
+        )}
         <Timetable run={run} selected={selected} hovered={hovered} onPlace={place} interactive />
         {skipped.length > 0 && (
           <div className="week-skipped">
@@ -278,7 +304,7 @@ function PlanningBoard({ run }: { run: RunState }) {
                 {id && (
                   <motion.button
                     type="button"
-                    className={`week-activity week-hand-card ${selected === index ? "is-selected" : ""}`}
+                    className={`week-activity week-hand-card ${promise && CARDS[id].tags.includes(promise.tag) ? "is-promise" : ""} ${selected === index ? "is-selected" : ""}`}
                     layoutId={cardIdentity(run, index, CARDS[id])}
                     transition={reduced ? { duration: 0 } : CARD_SPRING}
                     drag

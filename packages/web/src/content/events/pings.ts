@@ -1065,6 +1065,272 @@ const events: EventDef[] = [
       },
     ],
   },
+  {
+    id: "ping_promise_sport",
+    kind: "ping",
+    pool: "ping",
+    title: "周自横",
+    speaker: "ziheng",
+    sticker: "running-shoe",
+    tags: ["sport"],
+    when: {
+      all: [
+        { stat: "turn", lte: 1 },
+        { not: { flag: "promise_active" } },
+        { npc: "ziheng", roommate: true },
+      ],
+    },
+    text: [
+      "你收到周自横发来的跑道照片，镜头边上露出半只鞋，鞋带还没系好。",
+      "消息接着弹出来：“下周一起动一动？不测配速，也不算圈数。你肯来，我就把那个一直报成绩的手表留在宿舍。”",
+    ],
+    choices: [
+      {
+        label: "约好下周运动",
+        when: { all: [{ stat: "turn", lte: 1 }, { not: { flag: "promise_active" } }] },
+        ok: {
+          text: ["你回了一个好字，把运动鞋从床底拖出来。下周的课表还没排，这件事先记下。"],
+          effects: [{ promise: "sport", npc: "ziheng" }],
+        },
+      },
+      {
+        label: "留着自己安排",
+        sayNo: true,
+        ok: {
+          text: ["你说下周想自己安排，周自横收回了组队邀请。那张跑道照片仍留在聊天里。"],
+          effects: [],
+        },
+      },
+    ],
+  },
+  {
+    id: "ping_promise_eat",
+    kind: "ping",
+    pool: "ping",
+    title: "白小满",
+    speaker: "xiaoman",
+    sticker: "cooked-rice",
+    tags: ["eat"],
+    when: {
+      all: [
+        { stat: "turn", lte: 1 },
+        { not: { flag: "promise_active" } },
+        { npc: "xiaoman", roommate: true },
+      ],
+    },
+    text: [
+      "你正准备关掉手机，白小满发来一张食堂菜单，三号窗口被圈了两遍。",
+      "消息里说新来的师傅终于不把土豆炒成薯片，下周想找你一起吃顿饭。你放大照片，看见菜单底下还写着“售完不补”。",
+    ],
+    choices: [
+      {
+        label: "约好下周吃饭",
+        when: { all: [{ stat: "turn", lte: 1 }, { not: { flag: "promise_active" } }] },
+        ok: {
+          text: ["你答应下周一起吃饭，顺手存下菜单。白小满回了个空餐盘，说已经开始等了。"],
+          effects: [{ promise: "eat", npc: "xiaoman" }],
+        },
+      },
+      {
+        label: "先别替我占座",
+        sayNo: true,
+        ok: {
+          text: ["你说先别替自己占座，下周的饭点还没定。白小满把圈好的菜单留给你参考。"],
+          effects: [],
+        },
+      },
+    ],
+  },
+  {
+    id: "ping_promise_study",
+    kind: "ping",
+    pool: "ping",
+    title: "周自横",
+    speaker: "ziheng",
+    sticker: "books",
+    tags: ["study"],
+    when: {
+      all: [
+        { stat: "turn", lte: 1 },
+        { not: { flag: "promise_active" } },
+        { npc: "ziheng", roommate: true },
+      ],
+    },
+    text: [
+      "你收到周自横拍来的复习提纲，第一页只有标题，第二页已经写满。消息说下周想约你一起自习，谁先看懂就给对方讲一遍。",
+      "你往后翻了翻，发现最后还留着一整页空白，页眉写着“不会的”。",
+    ],
+    choices: [
+      {
+        label: "约好下周自习",
+        when: { all: [{ stat: "turn", lte: 1 }, { not: { flag: "promise_active" } }] },
+        ok: {
+          text: ["你答应一起看书，把提纲存进学习文件夹。那一页不会的题，下周再慢慢填。"],
+          effects: [{ promise: "study", npc: "ziheng" }],
+        },
+      },
+      {
+        label: "按自己的进度来",
+        sayNo: true,
+        ok: {
+          text: ["你说想先按自己的进度复习，周自横把空白提纲也发过来。下周各自找座位。"],
+          effects: [],
+        },
+      },
+    ],
+  },
+  {
+    id: "ping_promise_game",
+    kind: "ping",
+    pool: "ping",
+    title: "许多多",
+    speaker: "duoduo",
+    sticker: "video-game",
+    tags: ["game"],
+    when: {
+      all: [
+        { stat: "turn", lte: 1 },
+        { not: { flag: "promise_active" } },
+        { npc: "duoduo", roommate: true },
+      ],
+    },
+    text: [
+      "你点开许多多的消息，先看见一张灰掉的组队界面。今晚已经散场，许多多想把下一局放到下周，还特地补了一句不用打排位。",
+      "你盯着截图，发现队伍备注已经从“必胜”改成了“来个人就行”。",
+    ],
+    choices: [
+      {
+        label: "约好下周开黑",
+        when: { all: [{ stat: "turn", lte: 1 }, { not: { flag: "promise_active" } }] },
+        ok: {
+          text: ["你答应下周一起玩，许多多给你留了个队伍位置。今晚的电脑先不用打开。"],
+          effects: [{ promise: "game", npc: "duoduo" }],
+        },
+      },
+      {
+        label: "留出别的安排",
+        sayNo: true,
+        ok: {
+          text: ["你说下周先不组队，许多多把位置重新开放。你关掉截图，课表上仍留着空格。"],
+          effects: [],
+        },
+      },
+    ],
+  },
+  {
+    id: "ping_promise_social",
+    kind: "ping",
+    pool: "ping",
+    title: "白小满",
+    speaker: "xiaoman",
+    sticker: "shopping-bags",
+    tags: ["social"],
+    when: {
+      all: [
+        { stat: "turn", lte: 1 },
+        { not: { flag: "promise_active" } },
+        { npc: "xiaoman", roommate: true },
+      ],
+    },
+    text: [
+      "你收到白小满发来的问号，后面跟着一张空白行程表。下周想约你一起出去逛逛，不赶打卡，也不用帮忙凑饭局。",
+      "你正想问去哪，下一条消息已经到：“地点可以慢慢挑，先问你愿不愿意来。”",
+    ],
+    choices: [
+      {
+        label: "约好下周碰面",
+        when: { all: [{ stat: "turn", lte: 1 }, { not: { flag: "promise_active" } }] },
+        ok: {
+          text: ["你答应下周见面，地点暂时还空着。白小满在行程表上先写下了你的名字。"],
+          effects: [{ promise: "social", npc: "xiaoman" }],
+        },
+      },
+      {
+        label: "这次先不约",
+        sayNo: true,
+        ok: {
+          text: ["你说这次先不约，白小满把行程表收起来。下周想见谁、想去哪，你再自己决定。"],
+          effects: [],
+        },
+      },
+    ],
+  },
+  {
+    id: "ping_promise_fun",
+    kind: "ping",
+    pool: "ping",
+    title: "江一苇",
+    speaker: "yiwei",
+    sticker: "shopping-bags",
+    tags: ["fun"],
+    when: {
+      all: [
+        { stat: "turn", lte: 1 },
+        { not: { flag: "promise_active" } },
+        { npc: "yiwei", roommate: true },
+      ],
+    },
+    text: [
+      "你收到江一苇拍来的街边橱窗，玻璃上映着一截琴包。下周想找你出去逛一会儿，不排练，也不讨论演出。",
+      "你把照片往旁边划，第二张是隔壁店的打折牌，才明白这趟出门大概也不会空着手回来。",
+    ],
+    choices: [
+      {
+        label: "约好下周逛逛",
+        when: { all: [{ stat: "turn", lte: 1 }, { not: { flag: "promise_active" } }] },
+        ok: {
+          text: ["你答应下周一起出去逛，先把店铺照片存好。江一苇说琴包这回就留在宿舍。"],
+          effects: [{ promise: "fun", npc: "yiwei" }],
+        },
+      },
+      {
+        label: "留在学校忙别的",
+        sayNo: true,
+        ok: {
+          text: ["你说下周想留在学校，江一苇把店铺地址发来。逛街这件事，暂时不算进安排。"],
+          effects: [],
+        },
+      },
+    ],
+  },
+  {
+    id: "ping_promise_rest",
+    kind: "ping",
+    pool: "ping",
+    title: "沈默",
+    speaker: "shenmo",
+    sticker: "bed",
+    tags: ["rest"],
+    when: {
+      all: [
+        { stat: "turn", lte: 1 },
+        { not: { flag: "promise_active" } },
+        { npc: "shenmo", roommate: true },
+      ],
+    },
+    text: [
+      "你收到沈默发来的一张枕头照片，边上压着摊开的笔记。消息只有几行：下周找个空当一起歇歇，不带题，也不比谁先睡着。",
+      "你把照片放大，发现笔记角上贴着便签，提醒沈默记得把闹钟关掉。",
+    ],
+    choices: [
+      {
+        label: "约好下周休息",
+        when: { all: [{ stat: "turn", lte: 1 }, { not: { flag: "promise_active" } }] },
+        ok: {
+          text: ["你答应下周留点时间休息，把消息标成未读。空下来的那段时间，不必急着填满。"],
+          effects: [{ promise: "rest", npc: "shenmo" }],
+        },
+      },
+      {
+        label: "先按自己的节奏",
+        sayNo: true,
+        ok: {
+          text: ["你说想先按自己的节奏来，沈默回了一个点头。下周的闹钟，还是由你自己决定。"],
+          effects: [],
+        },
+      },
+    ],
+  },
 ];
 
 export default events;

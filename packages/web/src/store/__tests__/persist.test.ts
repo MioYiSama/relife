@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 
+import { EVENTS } from "@/content";
 import { newRun } from "@/game/engine";
-import type { MetaSnapshot } from "@/game/types";
+import type { MetaSnapshot, RunState } from "@/game/types";
 import { validRun } from "@/game/validate";
 
 import { readRun, RUN_KEY, STORAGE_VERSION, writeRun } from "../persist";
@@ -37,6 +38,101 @@ describe("run persistence", () => {
     const run = fresh();
     expect(writeRun(run)).toBe(true);
     expect(readRun()).toEqual(run);
+  });
+
+  test("retains version-1 saves missing a promise and repairs the inactive flag", () => {
+    const saved = JSON.parse(JSON.stringify(fresh())) as RunState;
+    Reflect.deleteProperty(saved, "promise");
+    saved.flags.promise_active = true;
+    items.set(RUN_KEY, JSON.stringify(saved));
+
+    expect(readRun()).toEqual({
+      ...saved,
+      promise: null,
+      flags: { ...saved.flags, promise_active: false },
+    });
+    expect(items.has(RUN_KEY)).toBe(true);
+    expect(JSON.parse(items.get(RUN_KEY)!).v).toBe(1);
+    expect(STORAGE_VERSION).toBe(1);
+  });
+
+  test("defaults missing promises and repairs flags throughout nested reroll snapshots", () => {
+    const run = fresh();
+    const base = fresh();
+    const nestedBase = fresh();
+    base.event = { def: EVENTS[0]!, rerollBase: nestedBase };
+    run.event = { def: EVENTS[0]!, rerollBase: base };
+    const saved = JSON.parse(JSON.stringify(run)) as RunState;
+    const savedBase = saved.event!.rerollBase!;
+    const savedNestedBase = savedBase.event!.rerollBase!;
+    for (const node of [saved, savedBase, savedNestedBase]) {
+      Reflect.deleteProperty(node, "promise");
+      node.flags.promise_active = true;
+    }
+    items.set(RUN_KEY, JSON.stringify(saved));
+
+    const loaded = readRun();
+    expect(loaded).not.toBeNull();
+    const loadedBase = loaded!.event!.rerollBase!;
+    const loadedNestedBase = loadedBase.event!.rerollBase!;
+    for (const node of [loaded!, loadedBase, loadedNestedBase]) {
+      expect(node.promise).toBeNull();
+      expect(node.flags.promise_active).toBe(false);
+    }
+    expect(items.has(RUN_KEY)).toBe(true);
+  });
+
+  test.each([
+    ["study", "ziheng"],
+    ["rest", "shenmo"],
+    ["club", "yiwei"],
+  ] as const)("round-trips an active %s promise to %s and derives its flag", (tag, npc) => {
+    const run = fresh();
+    run.promise = { tag, npc };
+    run.flags.promise_active = false;
+    expect(writeRun(run)).toBe(true);
+
+    expect(readRun()).toEqual({
+      ...run,
+      flags: { ...run.flags, promise_active: true },
+    });
+    expect(JSON.parse(items.get(RUN_KEY)!).v).toBe(1);
+  });
+
+  test("preserves active promises and derives flags in every reroll snapshot", () => {
+    const run = fresh();
+    const base = fresh();
+    const nestedBase = fresh();
+    run.promise = { tag: "sport", npc: "ziheng" };
+    base.promise = { tag: "game", npc: "duoduo" };
+    nestedBase.promise = { tag: "rest", npc: "shenmo" };
+    base.event = { def: EVENTS[0]!, rerollBase: nestedBase };
+    run.event = { def: EVENTS[0]!, rerollBase: base };
+    Reflect.deleteProperty(base.flags, "promise_active");
+    expect(writeRun(run)).toBe(true);
+
+    const loaded = readRun();
+    expect(loaded).not.toBeNull();
+    const loadedBase = loaded!.event!.rerollBase!;
+    const loadedNestedBase = loadedBase.event!.rerollBase!;
+    for (const [actual, original] of [
+      [loaded!, run],
+      [loadedBase, base],
+      [loadedNestedBase, nestedBase],
+    ] as const) {
+      expect(actual.promise).toEqual(original.promise);
+      expect(actual.flags.promise_active).toBe(true);
+    }
+    expect(items.has(RUN_KEY)).toBe(true);
+  });
+
+  test("still removes unsupported versions even when the promise field is missing", () => {
+    const saved = JSON.parse(JSON.stringify(fresh())) as RunState;
+    Reflect.deleteProperty(saved, "promise");
+    items.set(RUN_KEY, JSON.stringify({ ...saved, v: STORAGE_VERSION + 1 }));
+
+    expect(readRun()).toBeNull();
+    expect(items.has(RUN_KEY)).toBe(false);
   });
 
   test("corrupt JSON returns null", () => {

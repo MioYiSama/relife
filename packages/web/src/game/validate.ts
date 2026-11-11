@@ -35,6 +35,7 @@ const track = (value: unknown): boolean => own(TRACKS, value);
 const npc = (value: unknown): boolean => own(NPCS, value);
 const attr = (value: unknown): boolean => member(ATTRS, value);
 const card = (value: unknown): boolean => own(CARDS, value);
+const cardTags = new Set<string>(Object.values(CARDS).flatMap((card) => card.tags));
 const attrs = (value: unknown): boolean =>
   record(value) && Object.keys(value).every(attr) && ATTRS.every((id) => Object.hasOwn(value, id));
 const counters = (value: unknown): boolean =>
@@ -103,7 +104,13 @@ function effect(value: unknown): boolean {
   if (!record(value)) return false;
   return (
     optional(value.attr, attr) &&
-    optional(value.npc, (id) => member(["crush", "roommate_random", "roommates"], id) || npc(id)) &&
+    optional(value.promise, (tag) => typeof tag === "string" && cardTags.has(tag)) &&
+    (Object.hasOwn(value, "promise")
+      ? value.npc === "roommate_random" || npc(value.npc)
+      : optional(
+          value.npc,
+          (id) => member(["crush", "roommate_random", "roommates"], id) || npc(id),
+        )) &&
     optional(value.meet, npc) &&
     optional(value.addCard, card) &&
     optional(value.removeCard, card) &&
@@ -177,6 +184,16 @@ export function validRun(state: RunState): boolean {
     Object.keys(value.npcs).every(npc) &&
     Object.keys(NPCS).every(
       (id) => record(value.npcs) && Object.hasOwn(value.npcs, id) && record(value.npcs[id]),
+    ) &&
+    optional(value.promise, (promise) =>
+      nullable(
+        promise,
+        (promise) =>
+          record(promise) &&
+          typeof promise.tag === "string" &&
+          cardTags.has(promise.tag) &&
+          npc(promise.npc),
+      ),
     ) &&
     nullable(value.crush, (id) => member(["xinghe", "xiazhi"], id)) &&
     array(value.clubs, (item) => record(item) && own(CLUBS, item.id)) &&

@@ -2,8 +2,10 @@ import { describe, expect, test } from "vite-plus/test";
 
 import { CARDS } from "../../content/cards";
 import { COMBOS } from "../../content/combos";
+import { NPCS } from "../../content/npcs";
 import { BALANCE, SLOTS } from "../balance";
 import { canCommit, emptyBoard, placeTargets, prepareBoard, rollcallProbability } from "../board";
+import { applyEffects } from "../effects";
 import { newRun, reduce } from "../engine";
 import type { CardId, DeltaKey, RunState, SlotId } from "../types";
 
@@ -494,6 +496,134 @@ describe("weekly settlement", () => {
       id: "crisis_breakdown",
       due: { sem: 1, turn: 1 },
     });
+  });
+});
+
+describe("next-week promises", () => {
+  test.each([1, 2])("one or %i matching cards keep a promise exactly once", (copies) => {
+    let state = fixture();
+    state.npcs.ziheng.affinity = 40;
+    applyEffects(state, [{ promise: "study", npc: "ziheng" }]);
+    state = card(state, "lib", "am");
+    if (copies === 2) state = card(state, "lib", "pm");
+    const settled = reduce(state, { t: "commitWeek" });
+    expect(settled.npcs.ziheng.affinity).toBe(40 + BALANCE.promise.keep);
+    expect(settled.counters.promises_kept).toBe(1);
+    expect(settled.counters.promises_broken ?? 0).toBe(0);
+    expect(settled.counters.promise_affinity_net).toBe(BALANCE.promise.keep);
+    expect(settled.promise).toBeNull();
+    expect(settled.flags.promise_active).toBe(false);
+    const steps = settled.resolve.filter((step) => step.kind === "promise");
+    expect(steps).toEqual([
+      {
+        kind: "promise",
+        label: `${NPCS.ziheng.name}：赴约了`,
+        sticker: "books",
+        deltas: [{ npc: "ziheng", value: BALANCE.promise.keep }],
+      },
+    ]);
+    expect(settled.resolve.at(-1)).toBe(steps[0]);
+    const counters = { ...settled.counters };
+    prepareBoard(settled);
+    settled.phase = "plan";
+    for (const slot of SLOTS) settled.board[slot] = { block: "tangping" };
+    const next = reduce(settled, { t: "commitWeek" });
+    for (const key of ["promises_kept", "promises_broken", "promise_affinity_net"])
+      expect(next.counters[key]).toBe(counters[key]);
+    expect(next.resolve.some((step) => step.kind === "promise")).toBe(false);
+  });
+
+  test("unrelated played cards and matching cards left in hand do not keep a promise", () => {
+    let state = fixture();
+    state.npcs.ziheng.affinity = 40;
+    applyEffects(state, [{ promise: "study", npc: "ziheng" }]);
+    state = card(state, "rest", "am");
+    state.hand.push("lib");
+    const settled = reduce(state, { t: "commitWeek" });
+    expect(settled.npcs.ziheng.affinity).toBe(40 - BALANCE.promise.miss);
+    expect(settled.counters.promises_broken).toBe(1);
+    expect(settled.counters.promises_kept ?? 0).toBe(0);
+    expect(settled.counters.promise_affinity_net).toBe(-BALANCE.promise.miss);
+    expect(settled.resolve.at(-1)).toEqual({
+      kind: "promise",
+      label: `${NPCS.ziheng.name}：没等到你`,
+      sticker: "books",
+      deltas: [{ npc: "ziheng", value: -BALANCE.promise.miss }],
+    });
+    expect(settled.promise).toBeNull();
+    expect(settled.flags.promise_active).toBe(false);
+  });
+
+  test("board preparation preserves the promise, not the accepting week's played tags", () => {
+    const state = fixture();
+    state.flags.played_study = true;
+    state.npcs.ziheng.affinity = 40;
+    applyEffects(state, [{ promise: "study", npc: "ziheng" }]);
+    prepareBoard(state);
+    expect(state.flags.played_study).toBeUndefined();
+    expect(state.promise).toEqual({ tag: "study", npc: "ziheng" });
+    expect(state.flags.promise_active).toBe(true);
+    for (const slot of SLOTS) state.board[slot] = { block: "tangping" };
+    const settled = reduce(state, { t: "commitWeek" });
+    expect(settled.counters.promises_broken).toBe(1);
+  });
+
+  test.each([
+    { kept: true, affinity: 99, delta: 1 },
+    { kept: true, affinity: 100, delta: 0 },
+    { kept: false, affinity: 2, delta: -2 },
+    { kept: false, affinity: 0, delta: 0 },
+  ])("records actual clamped affinity and a visible step: %j", ({ kept, affinity, delta }) => {
+    let state = fixture();
+    state.npcs.ziheng.affinity = affinity;
+    applyEffects(state, [{ promise: "rest", npc: "ziheng" }]);
+    if (kept) state = card(state, "rest", "am");
+    const settled = reduce(state, { t: "commitWeek" });
+    expect(settled.npcs.ziheng.affinity).toBe(affinity + delta);
+    expect(settled.counters.promise_affinity_net).toBe(delta);
+    expect(settled.counters[kept ? "promises_kept" : "promises_broken"]).toBe(1);
+    const step = settled.resolve.at(-1)!;
+    expect(step.kind).toBe("promise");
+    expect(step.slot).toBeUndefined();
+    expect(step.label).toBe(`${NPCS.ziheng.name}：${kept ? "赴约了" : "没等到你"}`);
+    expect(step.deltas).toEqual(delta ? [{ npc: "ziheng", value: delta }] : []);
+  });
+
+  test("settlement reuses affinity talent modifiers and NPC card unlocks", () => {
+    let state = fixture();
+    state.talents = ["sheniu"];
+    state.npcs.ziheng = {
+      met: true,
+      affinity: BALANCE.events.unlockAffinity - BALANCE.promise.keep,
+      beat: 0,
+      lastArcSem: -1,
+    };
+    delete state.flags.npc_card_ziheng;
+    state.deck = [];
+    applyEffects(state, [{ promise: "rest", npc: "ziheng" }]);
+    state = card(state, "rest", "am");
+    const settled = reduce(state, { t: "commitWeek" });
+    expect(settled.counters.promise_affinity_net).toBe(BALANCE.promise.keep + 1);
+    expect(settled.flags.npc_card_ziheng).toBe(true);
+    expect(settled.deck).toContain(NPCS.ziheng.card);
+    expect(settled.resolve.at(-1)!.deltas).toEqual([
+      { npc: "ziheng", value: BALANCE.promise.keep + 1 },
+    ]);
+  });
+
+  test("positive settlement uses the crush multiplier; missed promises do not", () => {
+    for (const kept of [true, false]) {
+      let state = fixture();
+      state.talents = ["sheniu", "lianainao"];
+      state.crush = "xinghe";
+      state.npcs.xinghe.affinity = 40;
+      applyEffects(state, [{ promise: "rest", npc: "xinghe" }]);
+      if (kept) state = card(state, "rest", "am");
+      const settled = reduce(state, { t: "commitWeek" });
+      const actual = kept ? Math.ceil((BALANCE.promise.keep + 1) * 1.5) : -BALANCE.promise.miss;
+      expect(settled.counters.promise_affinity_net).toBe(actual);
+      expect(settled.npcs.xinghe.affinity).toBe(40 + actual);
+    }
   });
 });
 

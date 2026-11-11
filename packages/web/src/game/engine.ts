@@ -82,7 +82,7 @@ export function newRun(
     trackProgress: 0,
     trackTier: null,
     gpaBySem: [],
-    flags: {},
+    flags: { promise_active: false },
     counters: {},
     sem_: { classes: 0, attended: 0, skips: 0, caught: 0, thesisCards: 0, finalsBonus: 0 },
     npcs: Object.fromEntries(
@@ -102,6 +102,7 @@ export function newRun(
     resolve: [],
     deskNote: null,
     nightTalk: null,
+    promise: null,
     event: null,
     finals: null,
     breakState: null,

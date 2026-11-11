@@ -198,6 +198,10 @@ describe("saved run references", () => {
   test.each([
     { attr: "removed" },
     { npc: "removed" },
+    { promise: "removed", npc: "ziheng" },
+    { promise: "study", npc: "removed" },
+    { promise: "study", npc: "crush" },
+    { promise: "study", npc: "roommates" },
     { meet: "removed" },
     { addCard: "removed" },
     { removeCard: "removed" },
@@ -219,6 +223,28 @@ describe("saved run references", () => {
       ).toBe(false);
     }
   });
+  test("validates saved promises while accepting old missing fields", () => {
+    const state = complete();
+    for (const promise of [null, { tag: "study", npc: "ziheng" }, { tag: "club", npc: "shenmo" }])
+      expect(validRun(corrupt(state, "promise", promise))).toBe(true);
+    const old = structuredClone(state);
+    Reflect.deleteProperty(old, "promise");
+    expect(validRun(old)).toBe(true);
+    for (const promise of [
+      "study",
+      {},
+      { tag: "removed", npc: "ziheng" },
+      { tag: "rest", npc: "roommate_random" },
+      { tag: "rest", npc: "removed" },
+    ])
+      expect(validRun(corrupt(state, "promise", promise))).toBe(false);
+    state.event!.def.choices[0]!.ok.effects = [
+      { promise: "study", npc: "ziheng" },
+      { promise: "rest", npc: "roommate_random" },
+    ];
+    expect(validRun(state)).toBe(true);
+  });
+
   test("preserves generated ids, selector sentinels, null holes and opaque history", () => {
     const state = complete();
     state.hand.push(null);

@@ -93,6 +93,7 @@ export const EVENT_BY_ID: Record<string, EventDef> = Object.fromEntries(
 
 /** Only flags set by documented engine transitions, never a wildcard exemption. */
 export const ENGINE_GENERATED_FLAGS: Record<string, true> = {
+  promise_active: true, // accepted ping promise; cleared at next week's settlement, derived again on load
   scholarship: true,
   scholarship_ever: true, // finals score >= 3.7
   dating_ever: true, // effect interpreter preserves a past relationship
@@ -227,6 +228,10 @@ export function validateContent(events: readonly EventDef[] = EVENTS): string[] 
       if ("then" in effect) {
         effects(`${at}.then`, effect.then);
         if (effect.else) effects(`${at}.else`, effect.else);
+      } else if ("promise" in effect) {
+        if (effect.npc !== "roommate_random") ref(at, effect.npc, NPCS, "NPC");
+        if (!Object.values(CARDS).some((card) => card.tags.includes(effect.promise)))
+          error(at, `unknown promise tag ${effect.promise}`);
       } else if ("npc" in effect && !["crush", "roommate_random", "roommates"].includes(effect.npc))
         ref(at, effect.npc, NPCS, "NPC");
       else if ("meet" in effect) ref(at, effect.meet, NPCS, "NPC");
@@ -264,7 +269,7 @@ export function validateContent(events: readonly EventDef[] = EVENTS): string[] 
         // C9's lottery payout is the sole static monetary exception to C11.
         if ("money" in effect && !(allowLottery && effect.money === limits.lotteryPayout))
           budget.money += effect.money;
-        if ("npc" in effect) {
+        if ("npc" in effect && "add" in effect) {
           const recipients =
             effect.npc === "roommates" || effect.npc === "roommate_random"
               ? npcIds.filter((id) => NPCS[id].roommate)

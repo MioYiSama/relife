@@ -15,13 +15,15 @@ import {
   NIGHT_TOPICS,
   validateContent,
 } from "@/content";
+import { BASE_DECK, CARDS } from "@/content/cards";
 import { DESK_BUILTIN, DESK_TEMPLATES, DESK_WORDS, deskText } from "@/content/desk";
 import { ENDINGS } from "@/content/endings";
 import crises, { getRetakeEvent } from "@/content/events/crisis";
 import milestones, { getFirstResultText, getTrackMilestone } from "@/content/events/milestone";
 import { MAJORS } from "@/content/majors";
+import { NPCS } from "@/content/npcs";
 import { BALANCE } from "@/game/balance";
-import type { Effect, EventDef, TrackId } from "@/game/types";
+import type { CardTag, Effect, EventDef, NpcId, TrackId } from "@/game/types";
 import { DailyBar } from "@/ui/ending/DailyBar";
 
 function fixture(id = "test_content"): EventDef {
@@ -175,7 +177,7 @@ describe("content registry", () => {
       ["major", 24],
       ["track", 18],
       ["daily", 62],
-      ["ping", 40],
+      ["ping", 47],
     ] as const) {
       expect(EVENTS.filter((event) => event.pool === pool)).toHaveLength(count);
     }
@@ -211,6 +213,46 @@ describe("content registry", () => {
       expect([...new Set(beats)].sort()).toEqual([1, 2, 3, 4]);
     }
     expect(Object.keys(EVENT_BY_ID)).toHaveLength(EVENTS.length);
+  });
+
+  test("accepts authored card tags and concrete or random-roommate promise targets", () => {
+    const event = fixture();
+    const tags = new Set(Object.values(CARDS).flatMap((card) => card.tags));
+    for (const tag of tags) {
+      event.choices[0]!.ok.effects = [{ promise: tag, npc: "roommate_random" }];
+      expect(localErrors(event)).toEqual([]);
+    }
+    for (const npc of Object.keys(NPCS) as NpcId[]) {
+      event.choices[0]!.ok.effects = [{ promise: "study", npc }];
+      expect(localErrors(event)).toEqual([]);
+    }
+  });
+
+  test.each(["missing_tag", "", "constructor"])("rejects invalid promise tag %j", (tag) => {
+    const event = fixture();
+    event.choices[0]!.ok.effects = [{ promise: tag as CardTag, npc: "ziheng" }];
+    expect(localErrors(event).join("\n")).toContain("unknown promise tag");
+  });
+
+  test.each(["missing_npc", "crush", "roommates"])(
+    "rejects unknown or disallowed promise NPC %s",
+    (npc) => {
+      const event = fixture();
+      event.choices[0]!.ok.effects = [{ promise: "study", npc: npc as NpcId }];
+      expect(localErrors(event).join("\n")).toContain(npc);
+      expect(localErrors(event).join("\n")).toContain("NPC");
+    },
+  );
+
+  test("still budgets ordinary affinity effects after a zero-immediate-affinity promise", () => {
+    const event = fixture();
+    event.choices[0]!.ok.effects = [
+      { promise: "study", npc: "ziheng" },
+      { npc: "ziheng", add: 8 },
+    ];
+    expect(localErrors(event)).toEqual([]);
+    event.choices[0]!.ok.effects[1] = { npc: "ziheng", add: 9 };
+    expect(localErrors(event).join("\n")).toContain("affinity budget exceeded");
   });
 
   test("allows absent or valid repeat bodies", () => {
@@ -404,6 +446,85 @@ describe("content registry", () => {
     expect(
       validateContent([event]).filter((error) => error.includes("no producer for scholarship")),
     ).toEqual([]);
+  });
+});
+
+describe("authored promise invitations", () => {
+  const offers = [
+    ["sport", "ziheng", "running-shoe"],
+    ["eat", "xiaoman", "cooked-rice"],
+    ["study", "ziheng", "books"],
+    ["game", "duoduo", "video-game"],
+    ["social", "xiaoman", "shopping-bags"],
+    ["fun", "yiwei", "shopping-bags"],
+    ["rest", "shenmo", "bed"],
+  ] as const;
+  const guard = { all: [{ stat: "turn", lte: 1 }, { not: { flag: "promise_active" } }] };
+
+  test.each(offers)("keeps the %s invitation and yes/no contract", (tag, npc, sticker) => {
+    const event = EVENT_BY_ID[`ping_promise_${tag}`]!;
+    expect(event).toMatchObject({
+      id: `ping_promise_${tag}`,
+      kind: "ping",
+      pool: "ping",
+      title: NPCS[npc].name,
+      speaker: npc,
+      sticker,
+      tags: [tag],
+    });
+    expect(event.once).toBeUndefined();
+    expect(event.weight).toBeUndefined();
+    expect(event.when).toEqual({ all: [...guard.all, { npc, roommate: true }] });
+    expect(event.choices).toHaveLength(2);
+    const [yes, no] = event.choices;
+    expect(yes!.when).toEqual(guard);
+    expect(yes!.ok.effects).toEqual([{ promise: tag, npc }]);
+    expect(yes!.sayNo).toBeUndefined();
+    expect(no!.sayNo).toBe(true);
+    expect(no!.when).toBeUndefined();
+    expect(no!.ok.effects).toEqual([]);
+    for (const choice of event.choices) {
+      expect(choice.cost).toBeUndefined();
+      expect(choice.check).toBeUndefined();
+      expect(choice.chance).toBeUndefined();
+      expect(choice.fail).toBeUndefined();
+      expect(choice.label.length).toBeLessThanOrEqual(BALANCE.content.labelMax);
+      expect(choice.ok.text.join("").length).toBeGreaterThanOrEqual(BALANCE.content.outcomeMin);
+      expect(choice.ok.text.join("").length).toBeLessThanOrEqual(BALANCE.content.outcomeMax);
+      expect(choice.ok.text.join("")).not.toMatch(/[他她]/u);
+    }
+    expect(event.text.length).toBeLessThanOrEqual(BALANCE.content.paragraphMax);
+    expect(event.text.join("").length).toBeGreaterThanOrEqual(BALANCE.content.bodyMin);
+    expect(event.text.join("").length).toBeLessThanOrEqual(BALANCE.content.bodyMax);
+    expect(event.text.join("")).toContain("下周");
+    expect(event.text.join("")).not.toMatch(/[他她]/u);
+  });
+
+  test("keeps promise offers authored-only and fulfillable from every starting deck", () => {
+    const invitations = EVENTS.filter((event) =>
+      event.choices.some((choice) => choice.ok.effects.some((effect) => "promise" in effect)),
+    );
+    expect(invitations.map((event) => event.id)).toEqual(
+      offers.map(([tag]) => `ping_promise_${tag}`),
+    );
+    expect([...new Set(invitations.flatMap((event) => event.tags ?? []))].sort()).toEqual([
+      "eat",
+      "fun",
+      "game",
+      "rest",
+      "social",
+      "sport",
+      "study",
+    ]);
+    const authoredTags = new Set(Object.values(CARDS).flatMap((card) => card.tags));
+    for (const major of Object.values(MAJORS)) {
+      const startingTags = new Set([...BASE_DECK, ...major.cards].flatMap((id) => CARDS[id].tags));
+      for (const [tag] of offers) {
+        expect(authoredTags.has(tag)).toBe(true);
+        expect(startingTags.has(tag)).toBe(true);
+      }
+    }
+    expect(BASE_DECK.some((id) => CARDS[id].tags.includes("club"))).toBe(false);
   });
 });
 

@@ -3,6 +3,20 @@
   width: 100%;
   min-width: 0;
 }
+.week-promise {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--color-canvas, #fff);
+  color: var(--color-primary, #0075de);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
 /* Three equal cells plus two 12px gutters use the entire stage width. */
 .week-timetable {
   display: grid;
@@ -249,6 +263,10 @@
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+.week-hand-card.is-promise {
+  background: color-mix(in srgb, var(--color-primary, #0075de) 13%, white);
+  border-color: var(--color-primary, #0075de);
 }
 .week-hand-card.is-selected {
   border-color: var(--color-ink-3, #615d59);

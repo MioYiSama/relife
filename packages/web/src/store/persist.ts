@@ -32,6 +32,12 @@ export function removeStored(key: string): void {
   }
 }
 
+function normalizePromise(run: RunState): void {
+  run.promise ??= null;
+  run.flags.promise_active = run.promise !== null;
+  if (run.event?.rerollBase) normalizePromise(run.event.rerollBase);
+}
+
 export function readRun(): RunState | null {
   const value = readStored(RUN_KEY);
   if (!value || typeof value !== "object" || !("v" in value) || value.v !== STORAGE_VERSION) {
@@ -50,6 +56,7 @@ export function readRun(): RunState | null {
     removeStored(RUN_KEY);
     return null;
   }
+  normalizePromise(run);
   return run;
 }
 
