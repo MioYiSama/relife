@@ -2,9 +2,10 @@ import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { CARDS } from "@/content/cards";
+import { COMBOS } from "@/content/combos";
 import { NPCS } from "@/content/npcs";
 import { BALANCE, SLOTS } from "@/game/balance";
-import { canCommit, cardPreview, placeTargets } from "@/game/engine";
+import { canCommit, cardPreview, comboPreview, placeTargets } from "@/game/engine";
 import type { CardDef, CardTag, ResolveStep, RunState, SlotId, StickerId } from "@/game/types";
 import { sfx } from "@/lib/sfx";
 import { useGame } from "@/store/game";
@@ -100,6 +101,20 @@ export function Timetable({
         const cell = run.board[slot];
         const card = cell.card ? CARDS[cell.card] : null;
         const fit = !!(previewCard?.fit?.includes(slot) && previewTargets.includes(slot));
+        const comboId =
+          interactive && selected !== null && targets.includes(slot)
+            ? comboPreview(run, selected, slot)[0]
+            : undefined;
+        const combo = comboId ? COMBOS[comboId] : null;
+        const target =
+          interactive && selected !== null && targets.includes(slot) ? (
+            <button
+              type="button"
+              className="week-empty-target"
+              aria-label={`放到${SLOT_NAMES[slot]}${combo ? `，${combo.name}` : ""}`}
+              onClick={() => onPlace?.(selected, slot)}
+            />
+          ) : null;
         const lit = active?.slot === slot;
         const style = {
           "--week-fit": previewCard
@@ -161,14 +176,18 @@ export function Timetable({
                   <Sticker id={cell.class.rollcall ? "megaphone" : "zzz"} size={20} />
                 )}
               </motion.button>
-            ) : interactive && selected !== null && targets.includes(slot) ? (
-              <button
-                type="button"
-                className="week-empty-target"
-                aria-label={`放到${SLOT_NAMES[slot]}`}
-                onClick={() => onPlace?.(selected, slot)}
-              />
-            ) : null}
+            ) : combo && target ? (
+              <Tooltip content={combo.text ? `${combo.name}：${combo.text}` : combo.name}>
+                {target}
+              </Tooltip>
+            ) : (
+              target
+            )}
+            {combo && (
+              <span className="pointer-events-none absolute top-2 right-2 z-10">
+                <Sticker id={combo.sticker} size={24} label={combo.name} />
+              </span>
+            )}
             {lit && active?.caught && (
               <motion.span
                 className="week-megaphone"

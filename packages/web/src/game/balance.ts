@@ -182,6 +182,11 @@ export const BALANCE = {
     track: 3,
     club: 2,
     fullCards: 4,
+    ordered: {
+      fanhou: { physique: 1 },
+      xianku: { studySlots: 4, social: 1 },
+      zaoshui: { physique: 1 },
+    },
   },
   board: {
     studyGainMul: 1,

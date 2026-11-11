@@ -1,4 +1,7 @@
+import { BALANCE } from "@/game/balance";
 import type { ComboDef, ComboId } from "@/game/types";
+
+const C = BALANCE.combos.ordered;
 
 export const COMBOS: Record<ComboId, ComboDef> = {
   junxun: {
@@ -148,5 +151,26 @@ export const COMBOS: Record<ComboId, ComboDef> = {
     name: "学费回本",
     sticker: "graduation-cap",
     effects: [{ attr: "xueshi", add: 2 }],
+  },
+  fanhou: {
+    id: "fanhou",
+    name: "饭后自习",
+    sticker: "cooked-rice",
+    effects: [{ attr: "tipo", add: C.fanhou.physique }],
+    text: "吃完饭，下一格接着自习或上课。",
+  },
+  xianku: {
+    id: "xianku",
+    name: "先苦后甜",
+    sticker: "video-game",
+    effects: [{ attr: "renyuan", add: C.xianku.social }],
+    text: "连着四格自习或上课，下一格再玩。",
+  },
+  zaoshui: {
+    id: "zaoshui",
+    name: "早点睡",
+    sticker: "sleeping-face",
+    effects: [{ attr: "tipo", add: C.zaoshui.physique }],
+    text: "下午或晚上运动，深夜留空。",
   },
 };

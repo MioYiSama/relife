@@ -43,7 +43,7 @@ import type {
   TalentId,
 } from "./types";
 export { evaluateEnding, choiceViews, placeTargets, canCommit };
-export { cardPreview } from "./board";
+export { cardPreview, comboPreview } from "./board";
 export { fill, semLabel, turnLabel, wrappedData } from "./summary";
 export const NEUTRAL_META: MetaSnapshot = {
   runs: 0,

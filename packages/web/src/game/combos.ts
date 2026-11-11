@@ -13,6 +13,17 @@ export function combos(s: RunState): ComboId[] {
   const full = SLOTS.every(
     (k) => s.board[k].block || s.board[k].card || (s.board[k].class && !s.board[k].class!.skipped),
   );
+  // Preserve every chronological cell: gaps, blocks and skipped classes break a streak.
+  const cells = SLOTS.map((slot) => s.board[slot]);
+  const tagged = (index: number, tag: CardTag) => {
+    const cell = cells[index];
+    return !!cell?.card && CARDS[cell.card].tags.includes(tag);
+  };
+  const study = cells.map(
+    (cell, index) =>
+      !cell.block && (tagged(index, "study") || !!(cell.class && !cell.class.skipped)),
+  );
+  const nightCell = s.board.night;
   const conditions: Record<ComboId, boolean> = {
     junxun: s.sem === 0 && s.turn === 0 && ids.length === C.militaryCards,
     juan: n("study") >= C.study,
@@ -43,6 +54,18 @@ export function combos(s: RunState): ComboId[] {
     yangsheng: n("rest") > 0 && n("eat") > 0 && n("sport") > 0 && !night,
     tezhongbing: full && n("rest") === 0 && ids.length >= C.fullCards,
     huiben: classes.length > 0 && attended && n("study") >= C.cramStudy,
+    fanhou: cells.some((_, index) => tagged(index, "eat") && study[index + 1] === true),
+    xianku: cells.some(
+      (_, index) =>
+        index >= C.ordered.xianku.studySlots &&
+        (tagged(index, "fun") || tagged(index, "game")) &&
+        study.slice(index - C.ordered.xianku.studySlots, index).every(Boolean),
+    ),
+    zaoshui:
+      (tagged(SLOTS.indexOf("pm"), "sport") || tagged(SLOTS.indexOf("eve"), "sport")) &&
+      !nightCell.card &&
+      !nightCell.block &&
+      (!nightCell.class || nightCell.class.skipped),
   };
   return (Object.keys(conditions) as ComboId[]).filter((id) => conditions[id]);
 }

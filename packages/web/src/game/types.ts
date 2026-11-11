@@ -156,7 +156,10 @@ export type ComboId =
   | "maonu"
   | "yangsheng"
   | "tezhongbing"
-  | "huiben";
+  | "huiben"
+  | "fanhou"
+  | "xianku"
+  | "zaoshui";
 
 export type TitleId =
   | "zao8"
@@ -494,6 +497,7 @@ export interface ClubDef {
 export interface ComboDef {
   id: ComboId;
   name: string;
+  text?: string;
   sticker: StickerId;
   effects: Effect[];
 }
@@ -908,6 +912,7 @@ export type Action =
  *   placeTargets(state, hand): SlotId[]     legal slots for a hand card, fit slots first
  *   canCommit(state): boolean
  *   cardPreview(state, cardId, slot?): Delta[]  effective primary-branch preview; never consumes run RNG
+ *   comboPreview(state, hand, slot): ComboId[]  newly active board combos for a legal placement; pure, no RNG
  *   fill(text, state): string               placeholder substitution ({name} {major} {r1} {r2} {r3} {crush})
  *   semLabel(sem): string                   "大一 · 上学期" …
  *   turnLabel(sem, turn): string            "9月" …

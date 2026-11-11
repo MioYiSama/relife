@@ -13,6 +13,7 @@ import type {
   CardDef,
   CardId,
   CardTag,
+  ComboId,
   Delta,
   Effect,
   RunState,
@@ -220,6 +221,20 @@ export function cardPreview(s: RunState, id: CardId, slot?: SlotId): Delta[] {
     );
   return applyEffects(clone, primary(effectiveCardEffects(clone, CARDS[id], slot, coffee)));
 }
+/** Board-condition delta for a legal placement; no effects, persistent changes or RNG. */
+export function comboPreview(state: RunState, hand: number, slot: SlotId): ComboId[] {
+  if (!placeTargets(state, hand).includes(slot)) return [];
+  const active = combos(state);
+  const next = {
+    ...state,
+    board: {
+      ...state.board,
+      [slot]: { ...state.board[slot], card: state.hand[hand]! },
+    },
+  };
+  return combos(next).filter((id) => !active.includes(id));
+}
+
 export function commitWeek(s: RunState): void {
   let coffee = 0;
   const played: CardId[] = [];

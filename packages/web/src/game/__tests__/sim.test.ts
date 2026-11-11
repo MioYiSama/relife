@@ -173,12 +173,13 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
     expect(rate).toBeLessThanOrEqual(0.4);
   });
 
-  test("the pooled runs average four to nine different combos", () => {
+  // The catalog now has 27 combos rather than 24; policies still use no combo lookahead.
+  test("the pooled runs average four to ten different combos", () => {
     const average =
       POLICIES.reduce((sum, policy) => sum + simulations[policy].distinctComboTotal, 0) /
       (RUNS * POLICIES.length);
     expect(average).toBeGreaterThanOrEqual(4);
-    expect(average).toBeLessThanOrEqual(9);
+    expect(average).toBeLessThanOrEqual(10);
   });
 
   test("every run reaches ending within the hard action cap", () => {
