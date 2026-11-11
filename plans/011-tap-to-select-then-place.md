@@ -309,16 +309,16 @@ Unplace cards between cases to reuse this deterministic setup.
 
 ## Done criteria
 
-- [ ] Lint/type-check exits 0 with no added errors or warnings.
-- [ ] Fast web lane passes; no UI harness or dependency was introduced.
-- [ ] First activation selects; second activation auto-places; null indices do nothing.
-- [ ] Every selected legal empty slot has a native, Tab-reachable labeled button.
-- [ ] Hover only previews; no focus/leave/blur event changes sticky selection.
-- [ ] Escape, outside click, successful placement, redraw, and turn/run change clear selection.
-- [ ] All manual cases above are recorded as passed with input/viewport details.
-- [ ] Drag timing, legality, layout IDs, tutorial behavior, and playback are preserved.
-- [ ] Format check has no new failure; changes stay within Scope.
-- [ ] Plan evidence and owned index status are updated; no new UI text exists.
+- [x] Lint/type-check exits 0 with no added errors or warnings.
+- [x] Fast web lane passes; no UI harness or dependency was introduced (initial run passed; later integration failures below).
+- [x] First activation selects; second activation auto-places; null indices do nothing.
+- [x] Every selected legal empty slot has a native, Tab-reachable labeled button.
+- [x] Hover only previews; no focus/leave/blur event changes sticky selection.
+- [x] Escape, outside click, successful placement, redraw, and turn/run change clear selection.
+- [x] All manual cases above are recorded as passed with input/viewport details.
+- [x] Drag timing, legality, layout IDs, tutorial behavior, and playback are preserved.
+- [x] Format check has no new in-scope failure; changes stay within Scope.
+- [x] Plan evidence is updated; index belongs to orchestrator; no new UI text exists.
 
 ## STOP conditions
 
@@ -345,3 +345,90 @@ separate from hovered previews, and keep the drag-ended click guard in one place
 Future hand-refresh entry points must clear both interaction states; do not use
 `run.hand` reference identity because reducer cloning changes it on unrelated
 actions. Record verification evidence here after execution, not anticipated results.
+
+### Execution evidence — 2026-11-11
+
+The orchestrator explicitly overrode the repeated-verification STOP condition
+and directed an in-scope root-cause fix. React can remove an unplaced button
+before a document click listener runs: classification now uses the original
+`event.composedPath()` rather than the target's current DOM ancestry. The
+complete other-selection/unplace/freed-target/dismissal sequence then passed.
+A second issue exposed Motion's deferred drag-end callback: the generated click
+could auto-place before `onDragEnd` ran. Activation now also ignores clicks while
+`dragging.current` is true; the existing 200 ms timeout and drag handlers remain
+unchanged. Exact desktop and touch drag placement both passed after this fix.
+No engine, store, hotkey, dependency, or UI-harness changes were made.
+
+- Drift: `git diff 20339ff -- packages/web/src/ui/stage/Board.tsx packages/web/src/ui/stage/board.css plans/011-tap-to-select-then-place.md plans/README.md`
+  showed only new plan/index bookkeeping; implementation matched the excerpts.
+- Step 1: `pnpm exec vp lint` exited 0. The intermediate implementation added
+  an unused `hovered` warning pending step 2; this disappeared when preview
+  handling was connected. Existing Board ref/unbound-method warnings remained.
+- Step 2: `pnpm exec vp lint` exited 1 during concurrent plan edits. Errors were
+  outside this plan: `store/meta.ts`, `game/__tests__/content.test.ts`, and
+  server `routes/stats.ts` / `routes/desk.ts`. No Board errors or new Board
+  warnings were reported. A final re-run was not reached before the STOP.
+- `pnpm --filter @relife/web exec vp test run --exclude '**/sim.test.ts'`
+  exited 0: **10 files, 335 tests passed**. These exercise game code, not UI.
+- `pnpm web:dev` started successfully at `http://localhost:5175/` (5173/5174
+  were already occupied). Used isolated headless Chromium, desktop viewport
+  **1440 × 1000**, scale factor 1.25, and a disposable run created through the
+  existing letter, major, talent, dorm, and semester-opening screens.
+- Passed browser cases: hover without selection/target buttons; first mouse
+  activation selects with three targets and no placement; pointer leave keeps
+  targets; exact 周末 placement; first-placement arrow disappears only on
+  placement and stays absent after unplacing; double click places once at
+  晚上; first number activation selects, repeated activation places once,
+  held-key repeat does not place again; Tab reaches the 周末 target and Enter
+  places without committing; focusing another card preserves selection;
+  Enter and Space each select then auto-place on second activation; keys
+  4/5/6 are no-ops during military week; Escape clears targets; clicking a
+  second card changes selection; hovering a third card preserves selected
+  targets and clicking 周末 places the selected second card.
+- Initially failed browser case (twice): preserving another selected hand card
+  while unplacing. After the orchestrator override and applying the original
+  click ancestry fix, the complete sequence passed, including newly freed
+  targets and deck/page dismissal. An explicit clean reload was used for the
+  deferred-drag-end click guard verification.
+- Additional passed cases: touch-emulated **390 × 844** first tap selection,
+  exact 周末 tap placement, double tap placing exactly once at 晚上, touch
+  drag to 深夜 without extra placement, and outside-slot touch cancellation
+  with no placement. The existing selected border was visibly distinct in the
+  mobile screenshot, so `board.css` is intentionally unchanged.
+- Desktop **1440 × 1000** frame-paced mouse drag to 深夜 placed exactly once;
+  outside-slot mouse cancellation snapped back without placement. Tab out alone
+  retained selection. A fresh disposable run on `http://[::1]:5173/` verified
+  no prior selection and the tutorial arrow surviving selection, hover, Escape,
+  and canceled touch/desktop drags, then disappearing only on successful
+  placement and staying gone after unplacing. That card could be selected and
+  placed at a different exact slot afterward.
+- Normal playback remained noninteractive. After military week, selecting a
+  card and redrawing cleared pressed/hover/targets, retained the one-dot
+  capacity with zero available dots, and required a fresh first activation.
+  Committing with a selected card and advancing through the existing event,
+  club, and dorm-dialog controls reached another planning turn with no old
+  pressed state or preview (pointer moved away to avoid a new pointer-enter).
+- Final `pnpm exec vp lint`: exit 0, no added Board warnings/errors; existing
+  Board ref-render and two unbound-method warnings remain. The three baseline
+  Board warning categories are unchanged.
+- `pnpm exec vp fmt packages/web/src/ui/stage/Board.tsx`: exit 0. pnpm emitted
+  a concurrent catalog/lockfile configuration warning but the formatter ran.
+- `pnpm exec vp fmt --check`: exit 1 only outside scope, initially
+  `store/meta.ts`; one later retry reported `store/meta.ts`,
+  `store/__tests__/meta-legacy.test.ts`, and `ui/ending/LegacyPick.tsx`.
+  Board and this plan were not reported. These concurrent files were not edited.
+- Fast-lane final run and one later retry failed only concurrent metadata
+  migration assertions in `store/__tests__/meta-stats.test.ts`: first
+  **381 passed / 6 failed (12 files)**, then **389 passed / 6 failed (13 files)**.
+  Assertions expected v1 legacy preservation while live migration returned v2
+  with cleared legacy and `legacyRunId: null`. No in-scope tests failed;
+  orchestrator was notified. The initial 335/335 pass remains the pre-integration
+  result, not a claim that the final shared tree is green.
+- A transient `QueryClient is not defined`/renamed RPC-module dev-server error
+  during concurrent edits was resolved for manual testing by restarting only
+  this executor's dev service (new URL `http://localhost:5173/`). No out-of-scope
+  code was changed. No backend was needed for these local disposable-run cases.
+- No balance simulation was run, as required for this UI-only plan.
+- `plans/README.md` remains untouched per orchestrator ownership. No branch,
+  commit, stash, reset, checkout, new UI text, or permanent test artifact was
+  created.
