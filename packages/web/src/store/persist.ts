@@ -1,4 +1,5 @@
 import type { RunState } from "@/game/types";
+import { validRun } from "@/game/validate";
 
 export const RUN_KEY = "relife.run.v1";
 export const META_KEY = "relife.meta.v1";
@@ -43,7 +44,8 @@ export function readRun(): RunState | null {
     typeof run.runId !== "string" ||
     !run.rng ||
     !run.board ||
-    !Array.isArray(run.hand)
+    !Array.isArray(run.hand) ||
+    !validRun(run)
   ) {
     removeStored(RUN_KEY);
     return null;

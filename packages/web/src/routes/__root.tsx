@@ -5,9 +5,11 @@ import { useEffect } from "react";
 import type { RpcContext } from "@/lib/rpc";
 import { initSfx } from "@/lib/sfx";
 import { flushStats } from "@/lib/stats";
+import { RecoveryError } from "@/ui/RecoveryError";
 
 export const Route = createRootRouteWithContext<RpcContext>()({
   component: Root,
+  errorComponent: RecoveryError,
 });
 
 function Root() {

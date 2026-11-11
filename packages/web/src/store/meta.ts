@@ -13,6 +13,7 @@ import type {
   RunState,
   TitleId,
 } from "@/game/types";
+import { sanitizeMeta } from "@/game/validate";
 import { shanghaiDate } from "@/lib/date";
 import {
   enqueuePendingStats,
@@ -101,23 +102,21 @@ export function migrateMeta(value: unknown): MetaData {
     typeof saved.legacyRunId === "string" && saved.legacyRunId.trim() ? saved.legacyRunId : null;
   const legacy =
     legacyRunId && Array.isArray(saved.legacy)
-      ? saved.legacy
-          .filter((pick): pick is LegacyPick => {
-            const item = record(pick);
-            return (
-              (item.kind === "talent" && typeof item.id === "string") ||
-              (item.kind === "attr" &&
-                ["xueshi", "renyuan", "tipo", "linggan", "yueli"].includes(String(item.attr))) ||
-              (item.kind === "money" &&
-                typeof item.amount === "number" &&
-                Number.isFinite(item.amount) &&
-                item.amount >= 0 &&
-                item.amount <= BALANCE.outcomes.legacyMoneyCap)
-            );
-          })
-          .slice(0, legacySlots)
+      ? saved.legacy.filter((pick): pick is LegacyPick => {
+          const item = record(pick);
+          return (
+            (item.kind === "talent" && typeof item.id === "string") ||
+            (item.kind === "attr" &&
+              ["xueshi", "renyuan", "tipo", "linggan", "yueli"].includes(String(item.attr))) ||
+            (item.kind === "money" &&
+              typeof item.amount === "number" &&
+              Number.isFinite(item.amount) &&
+              item.amount >= 0 &&
+              item.amount <= BALANCE.outcomes.legacyMoneyCap)
+          );
+        })
       : [];
-  return {
+  return sanitizeMeta({
     v: META_VERSION,
     legacyRunId,
     clientId:
@@ -146,7 +145,7 @@ export function migrateMeta(value: unknown): MetaData {
     },
     recordedRunIds: strings(saved.recordedRunIds),
     pendingStats: normalizePendingStats(saved.pendingStats),
-  };
+  });
 }
 
 const saved = readStored(META_KEY);

@@ -132,7 +132,16 @@ describe("legacy metadata migration", () => {
       endings: { [dossier.endingId]: 2 },
       titles: dossier.titles,
       combos: dossier.combos,
-      deskSeen: [{ id: "desk", templateId: 0, words: [0] }],
+      deskSeen: [
+        {
+          id: "desk",
+          templateId: 0,
+          words: [0, 0],
+          majorId: run.majorId,
+          endingId: dossier.endingId,
+          likes: 0,
+        },
+      ],
       deskLiked: ["desk"],
       settings: { sound: false, ai: false },
       recordedRunIds: [run.runId],

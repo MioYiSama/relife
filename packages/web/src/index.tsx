@@ -4,10 +4,12 @@ import { createRoot } from "react-dom/client";
 
 import { api } from "./lib/rpc";
 import { routeTree } from "./routeTree.gen";
+import { RecoveryError } from "./ui/RecoveryError";
 
 const router = createRouter({
   routeTree,
   context: api,
+  defaultErrorComponent: RecoveryError,
 });
 
 declare module "@tanstack/react-router" {
