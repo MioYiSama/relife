@@ -12,29 +12,29 @@ is optional and is a product decision in its own right.
 
 | Plan | Title | Priority | Effort | Depends on | Status |
 |------|-------|----------|--------|------------|--------|
-| [001](001-fast-test-lane-and-root-gate.md) | Fast test lane, opt-in balance simulation, root `check` / `test` scripts | P1 | S | — | TODO |
-| [002](002-storylet-pacing.md) | Authored arcs, club, major and track storylets actually appear in a run | P1 | M | 001 (recommended) | TODO |
-| [003](003-tighten-server-input-contracts.md) | Server rejects inputs the client can never produce (bio, stats, desk, chat) | P1 | M | — | TODO |
-| [004](004-confirm-before-overwriting-run.md) | Confirm before a new run replaces a saved one | P1 | S | — | TODO |
-| [005](005-daily-run-parity-and-replay.md) | The daily run is identical for every player and can be replayed | P1 | M | 002 | TODO |
-| [006](006-retry-ending-stats-submission.md) | Ending statistics are retried until they are submitted | P1 | S | — | TODO |
-| [007](007-fix-legacy-picker-state.md) | Legacy picker restores its state and a legacy applies to one run | P2 | S | 006 | TODO |
-| [008](008-recover-from-stale-saves.md) | Saved data that references missing content no longer crashes the game | P2 | M | 007 | TODO |
-| [009](009-readme-and-agent-docs.md) | README, agent conventions, and a note on where the spec is stale | P2 | S | — | TODO |
-| [010](010-nighttalk-client-timeout.md) | Night talk falls back after a client-side timeout | P2 | S | — | TODO |
-| [011](011-tap-to-select-then-place.md) | A card can be placed in a chosen slot without dragging | P2 | M | — | TODO |
-| [012](012-crisis-variety-and-final-semester.md) | Repeated crises vary their text; final-semester crises are shown | P3 | M | 002 | TODO |
-| [013](013-investigate-quota-key-and-db-policies.md) | Investigate the AI quota key and database access policies | P2 | M | 003 | TODO |
-| [014](014-persistence-and-resume-tests.md) | Tests for persistence, migration and resume-anywhere determinism | P2 | M | 008 | TODO |
-| [015](015-remove-unused-tanstack-query.md) | Remove the unused TanStack Query integration | P3 | S | — | TODO |
-| [016](016-split-title-route-from-game-bundle.md) | The title page no longer downloads the whole game | P3 | M | 004, 005, 015 | TODO |
-| [017](017-senior-scene-real-choice.md) | Gameplay: the senior's timetable becomes a real choice with a follow-up | P2 | S | 002 | TODO |
-| [018](018-ping-promises.md) | Gameplay: pings that ask for something next week | P2 | M | 002 | TODO |
-| [019](019-dorm-items-money-sink.md) | Gameplay: dorm items, a use for money | P2 | M | 001 | TODO |
-| [020](020-semester-goals.md) | Gameplay: optional semester goals | P3 | M | 001 | TODO |
-| [021](021-ordered-combos.md) | Gameplay: combos that depend on timetable order | P3 | M | 001, 011 | TODO |
-| [022](022-daily-mutator.md) | Gameplay: a shared rule of the day for the daily run | P3 | M | 005 (019 optional) | TODO |
-| [023](023-callback-storylets-and-ai-callbacks.md) | Gameplay: choices that come back, handwritten and AI | P3 | L | 002, 003 | TODO |
+| [001](001-fast-test-lane-and-root-gate.md) | Fast test lane, opt-in balance simulation, root `check` / `test` scripts | P1 | S | — | DONE — fast lane + root gates; `plans` added to fmt ignore (generated docs) |
+| [002](002-storylet-pacing.md) | Authored arcs, club, major and track storylets actually appear in a run | P1 | M | 001 (recommended) | DONE — pool-first picks + semester arc guarantee; sim 7/7 pass (slacker GPA +0.04, fail −0.05 beyond ±0.03 guard; accepted) |
+| [003](003-tighten-server-input-contracts.md) | Server rejects inputs the client can never produce (bio, stats, desk, chat) | P1 | M | — | DONE — bounded server inputs; server 146 / web 387 tests pass |
+| [004](004-confirm-before-overwriting-run.md) | Confirm before a new run replaces a saved one | P1 | S | — | DONE — confirm dialog guards normal/daily/seeded replacement |
+| [005](005-daily-run-parity-and-replay.md) | The daily run is identical for every player and can be replayed | P1 | M | 002 | DONE — neutral daily init, AI-pick RNG parity, uncounted replay; sim 7/7 |
+| [006](006-retry-ending-stats-submission.md) | Ending statistics are retried until they are submitted | P1 | S | — | DONE — persistent stats queue retried on startup/ending; 33 new tests |
+| [007](007-fix-legacy-picker-state.md) | Legacy picker restores its state and a legacy applies to one run | P2 | S | 006 | DONE — picker restores run-owned selection; legacy expires at next ending; meta v2 |
+| [008](008-recover-from-stale-saves.md) | Saved data that references missing content no longer crashes the game | P2 | M | 007 | DONE — saved-reference validation, metadata sanitization, keep/discard recovery UI |
+| [009](009-readme-and-agent-docs.md) | README, agent conventions, and a note on where the spec is stale | P2 | S | — | DONE — README setup, agent commands/RNG/reducer conventions, dotenv ignores, stale-spec note |
+| [010](010-nighttalk-client-timeout.md) | Night talk falls back after a client-side timeout | P2 | S | — | DONE — 15 s client timeout with abort + unmount cleanup |
+| [011](011-tap-to-select-then-place.md) | A card can be placed in a chosen slot without dragging | P2 | M | — | DONE — sticky tap-to-select placement; desktop/touch manual checks pass |
+| [012](012-crisis-variety-and-final-semester.md) | Repeated crises vary their text; final-semester crises are shown | P3 | M | 002 | DONE — 10 repeat crisis bodies, deduped retakes, final-semester crises chained; sim 7/7 |
+| [013](013-investigate-quota-key-and-db-policies.md) | Investigate the AI quota key and database access policies | P2 | M | 003 | BLOCKED — needs operator console metadata (gateway header trust, DB role/RLS); see 013-findings.md |
+| [014](014-persistence-and-resume-tests.md) | Tests for persistence, migration and resume-anywhere determinism | P2 | M | 008 | DONE — 51 new tests incl. 18 phase-boundary resume comparisons |
+| [015](015-remove-unused-tanstack-query.md) | Remove the unused TanStack Query integration | P3 | S | — | DONE — query provider/deps removed; cold title JS 1,085,536 → 1,049,479 B |
+| [016](016-split-title-route-from-game-bundle.md) | The title page no longer downloads the whole game | P3 | M | 004, 005, 015 | DONE — lazy game/poster loading; title gzip −34.7% (target −40%, accepted), title+play −1% |
+| [017](017-senior-scene-real-choice.md) | Gameplay: the senior's timetable becomes a real choice with a follow-up | P2 | S | 002 | DONE — real refusal + deferred follow-ups; sim 7/7 |
+| [018](018-ping-promises.md) | Gameplay: pings that ask for something next week | P2 | M | 002 | DONE — 7 next-week promise pings with settlement, pill + highlight; sim 7/7, deltas ≤0.013 |
+| [019](019-dorm-items-money-sink.md) | Gameplay: dorm items, a use for money | P2 | M | 001 | DONE — 10 dorm items, fixed shelves, tiers ¥2500/¥20000/¥30000; grinder savings −35%; sim 8/8 (random breakdown 15.05%, near gate) |
+| [020](020-semester-goals.md) | Gameplay: optional semester goals | P3 | M | 001 | DONE — optional semester goals with finals receipts; random kept 16.7%; sim 9/9 (breakdown 15.1%) |
+| [021](021-ordered-combos.md) | Gameplay: combos that depend on timetable order | P3 | M | 001, 011 | DONE — 3 ordered combos + placement hints; rewards moved to tipo/renyuan and xianku needs 4 study slots to keep sim gates (9/9) |
+| [022](022-daily-mutator.md) | Gameplay: a shared rule of the day for the daily run | P3 | M | 005 (019 optional) | DONE — 7 shared daily rules + title/shell hints; slotShift tuned to 0.1; sim 30/30 |
+| [023](023-callback-storylets-and-ai-callbacks.md) | Gameplay: choices that come back, handwritten and AI | P3 | L | 002, 003 | DONE — 8 handwritten callbacks + AI continuation facts; callback weight 3→120 to reach 0.63/run (random); sim 31/31 |
 
 Status values: TODO | IN PROGRESS | DONE | BLOCKED (with one-line reason) | REJECTED (with one-line rationale — finding fixed independently or approach abandoned)
 
