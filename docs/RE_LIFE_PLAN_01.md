@@ -1,3 +1,5 @@
+> 这是最初的设计计划；数值以 `packages/web/src/game/balance.ts` 为准。当前实现与原文的差异：期末 `expected` 基数为 28（原文 24），学识分差上限 `knowledgeCap` 为 1（原文未设上限）；深夜放牌压力 +12（原文 +5）；毕设答辩基础分 68、学识系数 0.3（原文 60、0.6）。日常池共 62 条（原文 60，另含社团文件中的两条日常事件）；部署入口为 `packages/server/src/index.ts` 与 `src/adapter.mjs`，不再依赖原文所述的 `./_qoder/backend.mjs`。
+
 # Re:LIFE 完整游戏计划
 
 ## Context
