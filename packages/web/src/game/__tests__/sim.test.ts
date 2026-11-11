@@ -18,6 +18,8 @@ interface Simulation {
   distinctComboTotal: number;
   completedRuns: number;
   medianGpa: number;
+  arcBeats: number;
+  clubFinales: number;
 }
 
 const simulations = {} as Record<Policy, Simulation>;
@@ -33,6 +35,8 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
         distinctComboTotal: 0,
         completedRuns: 0,
         medianGpa: 0,
+        arcBeats: 0,
+        clubFinales: 0,
       };
       for (let index = 0; index < RUNS; index++) {
         const seed = `sim-${index}`;
@@ -58,6 +62,8 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
           ([key, count]) => key.startsWith("combo_") && count > 0,
         ).length;
         result.completedRuns++;
+        result.arcBeats += Object.values(state.npcs).reduce((sum, npc) => sum + npc.beat, 0);
+        if (state.clubs.some((club) => club.beat >= 3)) result.clubFinales++;
       }
       result.gpas.sort((a, b) => a - b);
       result.medianGpa = (result.gpas[RUNS / 2 - 1]! + result.gpas[RUNS / 2]!) / 2;
@@ -86,6 +92,8 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
         failedRate: simulations[policy].failedRuns / RUNS,
         breakdownRate: simulations[policy].breakdownRuns / RUNS,
         averageDistinctCombos: simulations[policy].distinctComboTotal / RUNS,
+        arcBeats: simulations[policy].arcBeats / RUNS,
+        clubFinales: simulations[policy].clubFinales / RUNS,
       })),
     );
   }, 0);
@@ -133,5 +141,12 @@ describe.runIf(process.env.RELIFE_SIM === "1")("M3.4: real-action policy simulat
         policy,
       ).toBe(RUNS);
     }
+  });
+
+  test("authored arcs surface: arc beats per run and finished club arcs", () => {
+    for (const policy of POLICIES) {
+      expect(simulations[policy].arcBeats / RUNS, policy).toBeGreaterThanOrEqual(2.5);
+    }
+    expect(simulations.random.clubFinales / RUNS).toBeGreaterThanOrEqual(0.05);
   });
 });

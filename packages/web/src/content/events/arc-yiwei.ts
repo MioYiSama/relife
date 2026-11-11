@@ -127,13 +127,13 @@ const events: EventDef[] = [
     pool: "arc",
     arc: "yiwei",
     beat: 4,
-    title: "毕业晚会最后一首",
+    title: "迎新晚会最后一首",
     scene: "graduation",
     speaker: "yiwei",
-    when: { stat: "sem", gte: 7 },
+    when: { stat: "sem", gte: 6 },
     tags: ["fun", "social"],
     text: [
-      "你站在毕业晚会侧台，听见主持人报出最后一首歌名。江一苇递来旧谱，页边还留着你写错后涂掉的半句话。灯光师在催就位，江一苇却先问你：要不要一起上去？这次弹完，活动室的钥匙就该交回去了。",
+      "你站在迎新晚会侧台，听见主持人报出最后一首歌名。江一苇递来旧谱，页边还留着你写错后涂掉的半句话。灯光师在催就位，江一苇却先问你：要不要一起上去？这次弹完，活动室的钥匙就该交回去了。",
     ],
     choices: [
       {

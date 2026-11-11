@@ -170,13 +170,16 @@ function eligible(s: RunState, e: EventDef): boolean {
   if (e.pool === "daily" && e.scene && s.flags["last_daily_" + e.scene]) return false;
   return true;
 }
-function eventWeight(s: RunState, e: EventDef): number {
+/** Pools a free pick can draw from, in a fixed order so the weighted draw is stable. */
+const FREE_POOLS = ["arc", "track", "club", "major", "daily", "rare"] as const;
+
+function tagWeight(s: RunState, e: EventDef): number {
   return (
-    (e.weight ?? 1) *
-    BALANCE.events.pool[e.pool] *
-    (e.tags?.some((t) => s.flags["played_" + t]) ? BALANCE.events.tagMul : 1) *
-    (e.pool === "rare" ? mulMod(s, "rareMul") : 1)
+    (e.weight ?? 1) * (e.tags?.some((t) => s.flags["played_" + t]) ? BALANCE.events.tagMul : 1)
   );
+}
+function poolWeight(s: RunState, pool: (typeof FREE_POOLS)[number]): number {
+  return BALANCE.events.pool[pool] * (pool === "rare" ? mulMod(s, "rareMul") : 1);
 }
 export function pickEvent(s: RunState): void {
   let e: EventDef | undefined;
@@ -232,17 +235,46 @@ export function pickEvent(s: RunState): void {
       e = milestone(s, q!.id);
     }
   }
-  const ai = s.ai[s.sem];
-  if (!e && s.sem >= 1 && s.sem <= 6 && s.turn >= 1 && s.aiEnabled && ai?.scene && !ai.usedScene) {
-    e = ai.scene;
-    ai.usedScene = true;
-  }
   if (!e) {
-    let pool = EVENTS.filter(
-      (e) => !["milestone", "crisis", "ping"].includes(e.pool) && eligible(s, e),
+    const candidates = EVENTS.filter(
+      (x) => !["milestone", "crisis", "ping"].includes(x.pool) && eligible(s, x),
     );
-    if (!pool.length) pool = EVENTS.filter((e) => e.pool === "daily" && matches(s, e.when));
-    e = weighted(s, "events", pool, (x) => eventWeight(s, x));
+    const arcs = candidates.filter((x) => x.pool === "arc");
+    const arcThisSem = Object.values(s.npcs).some((n) => n.lastArcSem === s.sem);
+    if (arcs.length && !arcThisSem) {
+      // 一学期一次走心: the first free pick with an eligible arc beat plays one.
+      e = weighted(
+        s,
+        "events",
+        arcs,
+        (x) => tagWeight(s, x) * Math.max(1, s.npcs[x.arc as NpcId].affinity),
+      );
+    } else {
+      const pool = candidates.length
+        ? candidates
+        : EVENTS.filter((x) => x.pool === "daily" && matches(s, x.when));
+      const pools = FREE_POOLS.filter((p) => pool.some((x) => x.pool === p));
+      const chosen = weighted(s, "events", pools, (p) => poolWeight(s, p));
+      e = weighted(
+        s,
+        "events",
+        pool.filter((x) => x.pool === chosen),
+        (x) => tagWeight(s, x),
+      );
+      // Both draws above always happen, so AI content never shifts the events stream.
+      const ai = s.ai[s.sem];
+      if (
+        chosen === "daily" &&
+        s.sem >= 1 &&
+        s.sem <= 6 &&
+        s.aiEnabled &&
+        ai?.scene &&
+        !ai.usedScene
+      ) {
+        e = ai.scene;
+        ai.usedScene = true;
+      }
+    }
   }
   s.event = { def: e! };
   s.phase = "event";
@@ -255,7 +287,7 @@ export function pickPing(s: RunState): boolean {
     ai.usedPing = true;
   } else if (random(s, "events") < BALANCE.events.pingChance) {
     const pool = EVENTS.filter((e) => e.pool === "ping" && eligible(s, e));
-    if (pool.length) e = weighted(s, "events", pool, (x) => eventWeight(s, x));
+    if (pool.length) e = weighted(s, "events", pool, (x) => tagWeight(s, x));
   }
   if (!e) return false;
   s.event = { def: e };

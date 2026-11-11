@@ -41,12 +41,62 @@ describe("event orchestration", () => {
     const next = reduce(s, { t: "aiContent", sem: 1, scene });
     expect(next.rng).toEqual(s.rng);
     expect(s.ai[1]).toBeUndefined();
-    next.sem = 1;
-    next.turn = 1;
-    next.forcedQueue = [];
-    pickEvent(next);
-    expect(next.event?.def).toEqual(scene);
-    expect(next.ai[1]?.usedScene).toBe(true);
+    let dailyPicks = 0;
+    let authoredPicks = 0;
+    for (let i = 0; i < 40; i++) {
+      const state = newRun(
+        "ai-" + i,
+        { runs: 0, lastRun: null, legacy: [], regretsResolved: 0 },
+        { daily: false },
+      );
+      state.sem = 1;
+      state.turn = 1;
+      state.forcedQueue = [];
+      const authored = structuredClone(state);
+      const withAi = reduce(state, { t: "aiContent", sem: 1, scene });
+      authored.aiEnabled = true;
+      withAi.aiEnabled = true;
+      pickEvent(authored);
+      pickEvent(withAi);
+      expect(withAi.rng).toEqual(authored.rng);
+      if (authored.event?.def.pool === "daily") {
+        dailyPicks++;
+        expect(withAi.event?.def).toEqual(scene);
+        expect(withAi.ai[1]?.usedScene).toBe(true);
+      } else {
+        authoredPicks++;
+        expect(withAi.event?.def.id).toBe(authored.event?.def.id);
+        expect(withAi.ai[1]?.usedScene).not.toBe(true);
+      }
+    }
+    expect(dailyPicks).toBeGreaterThan(0);
+    expect(authoredPicks).toBeGreaterThan(0);
+  });
+  test("a free pick plays an eligible arc beat once per semester", () => {
+    const s = fresh();
+    s.sem = 1;
+    s.turn = 1;
+    s.forcedQueue = [];
+    s.npcs.yiwei = { met: true, affinity: 40, beat: 0, lastArcSem: -1 };
+    pickEvent(s);
+    expect(s.event?.def.id).toBe("arc_yiwei_1");
+
+    const alreadyPlayed = fresh();
+    alreadyPlayed.sem = 1;
+    alreadyPlayed.turn = 1;
+    alreadyPlayed.forcedQueue = [];
+    alreadyPlayed.npcs.yiwei = { met: true, affinity: 40, beat: 0, lastArcSem: 1 };
+    pickEvent(alreadyPlayed);
+    expect(alreadyPlayed.event?.def.id).not.toBe("arc_yiwei_1");
+  });
+  test("the final beat of an arc is reachable in semester six", () => {
+    const s = fresh();
+    s.sem = 6;
+    s.turn = 0;
+    s.forcedQueue = [];
+    s.npcs.yiwei = { met: true, affinity: 85, beat: 3, lastArcSem: 5 };
+    pickEvent(s);
+    expect(s.event?.def.id).toBe("arc_yiwei_4");
   });
   test("club offers are four distinct clubs and joining is bounded", () => {
     const s = fresh();
